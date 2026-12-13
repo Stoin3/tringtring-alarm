@@ -3,6 +3,7 @@ package com.tringtring.alarm.ui.navigation
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -11,7 +12,9 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -60,6 +63,8 @@ import com.tringtring.alarm.sleep.SleepScreen
 import com.tringtring.alarm.ui.editor.AlarmEditorScreen
 import com.tringtring.alarm.ui.home.HomeScreen
 import com.tringtring.alarm.ui.onboarding.OnboardingScreen
+import com.tringtring.alarm.ui.settings.SettingsCategory
+import com.tringtring.alarm.ui.settings.SettingsCategoryScreen
 import com.tringtring.alarm.ui.settings.SettingsScreen
 
 object Routes {
@@ -70,6 +75,11 @@ object Routes {
     const val NEW_ID = "new"
     fun alarm(id: String) = "alarm/$id"
     val NEW_ALARM = alarm(NEW_ID)
+
+    /** Een categoriepagina van de instellingen, optioneel met een instelling om naartoe te scrollen. */
+    const val SETTINGS_CATEGORY = "settings/{category}?focus={focus}"
+    fun settingsCategory(category: String, focus: String? = null): String =
+        if (focus == null) "settings/$category" else "settings/$category?focus=${Uri.encode(focus)}"
 }
 
 private data class Tab(val route: String, val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
@@ -170,7 +180,7 @@ private fun MainNavigation() {
                 HomeScreen(
                     onOpenAlarm = { nav.navigate(Routes.alarm(it)) },
                     onNewAlarm = { nav.navigate(Routes.NEW_ALARM) },
-                    onOpenSettings = { nav.navigateToTab(Routes.SETTINGS) },
+                    onOpenSettings = { nav.navigate(Routes.settingsCategory(SettingsCategory.PERMISSIONS.id)) },
                 )
             }
             composable(Routes.SLEEP) {
@@ -178,7 +188,29 @@ private fun MainNavigation() {
                     SleepScreen(Modifier.fillMaxSize())
                 }
             }
-            composable(Routes.SETTINGS) { SettingsScreen() }
+            composable(Routes.SETTINGS) {
+                SettingsScreen(onOpenCategory = { category, focus -> nav.navigate(Routes.settingsCategory(category.id, focus)) })
+            }
+            composable(
+                Routes.SETTINGS_CATEGORY,
+                arguments = listOf(
+                    navArgument("category") { type = NavType.StringType },
+                    navArgument("focus") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
+                ),
+                enterTransition = { slideInHorizontally(tween(280)) { it / 5 } + fadeIn(tween(280)) },
+                popExitTransition = { slideOutHorizontally(tween(220)) { it / 5 } + fadeOut(tween(220)) },
+            ) { entry ->
+                SettingsCategoryScreen(
+                    categoryId = entry.arguments?.getString("category"),
+                    focusKey = entry.arguments?.getString("focus"),
+                    onBack = { nav.popBackStack() },
+                    onOpenCategory = { category, focus -> nav.navigate(Routes.settingsCategory(category.id, focus)) },
+                )
+            }
             composable(
                 Routes.ALARM,
                 arguments = listOf(navArgument("id") { type = NavType.StringType }),
