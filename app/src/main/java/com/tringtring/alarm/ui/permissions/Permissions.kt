@@ -244,7 +244,10 @@ fun rememberPermissionStates(): Map<AppPermission, Boolean> {
  * Ververst bij terugkeer naar de app (ON_RESUME).
  */
 @Composable
-fun PermissionsList(modifier: Modifier = Modifier) {
+fun PermissionsList(
+    modifier: Modifier = Modifier,
+    rowModifier: @Composable (AppPermission) -> Modifier = { Modifier },
+) {
     val context = LocalContext.current
     var states by remember { mutableStateOf(PermissionStatus.all(context)) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { states = PermissionStatus.all(context) }
@@ -277,15 +280,15 @@ fun PermissionsList(modifier: Modifier = Modifier) {
     Column(modifier) {
         AppPermission.entries.forEachIndexed { i, p ->
             if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-            PermissionRow(p, states[p] == true) { request(p) }
+            PermissionRow(p, states[p] == true, rowModifier(p)) { request(p) }
         }
     }
 }
 
 @Composable
-private fun PermissionRow(p: AppPermission, granted: Boolean, onRequest: () -> Unit) {
+private fun PermissionRow(p: AppPermission, granted: Boolean, modifier: Modifier, onRequest: () -> Unit) {
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.Top,

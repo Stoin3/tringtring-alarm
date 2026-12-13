@@ -59,7 +59,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -81,7 +80,7 @@ import com.tringtring.alarm.ui.components.rememberNow
 import com.tringtring.alarm.ui.navigation.LocalMessenger
 import com.tringtring.alarm.ui.permissions.rememberPermissionStates
 import com.tringtring.alarm.ui.theme.TimeStyles
-import com.tringtring.alarm.ui.theme.TringColors
+import com.tringtring.alarm.ui.theme.LocalTringPalette
 import java.time.ZonedDateTime
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -204,11 +203,13 @@ private fun NextAlarmHeader(alarms: List<Alarm>, now: ZonedDateTime) {
         .map { it to AlarmTime.nextTrigger(it, now) }
         .minByOrNull { it.second }
     val shape = RoundedCornerShape(28.dp)
+    val palette = LocalTringPalette.current
+    val content = palette.heroContent
     Box(
         Modifier
             .fillMaxWidth()
             .background(
-                Brush.linearGradient(listOf(TringColors.Indigo, TringColors.Violet, Color(0xFF8C4A6E))),
+                palette.heroBrush,
                 shape,
             ),
     ) {
@@ -216,21 +217,21 @@ private fun NextAlarmHeader(alarms: List<Alarm>, now: ZonedDateTime) {
             Text(
                 if (next != null) "Volgende wekker" else "Geen wekker gepland",
                 style = MaterialTheme.typography.labelLarge,
-                color = Color.White.copy(alpha = 0.75f),
+                color = content.copy(alpha = 0.75f),
             )
             if (next != null) {
                 val (alarm, at) = next
-                Text(alarm.timeText, style = TimeStyles.hero, color = Color.White)
+                Text(alarm.timeText, style = TimeStyles.hero, color = content)
                 Text(
                     "${relativeDayText(at, now).replaceFirstChar { it.uppercase() }}, ${AlarmTime.untilText(at, now)}",
                     style = MaterialTheme.typography.titleSmall,
-                    color = TringColors.Sun,
+                    color = palette.heroAccent,
                 )
                 if (alarm.label.isNotBlank()) {
                     Text(
                         alarm.label,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.8f),
+                        color = content.copy(alpha = 0.8f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 2.dp),
@@ -241,7 +242,7 @@ private fun NextAlarmHeader(alarms: List<Alarm>, now: ZonedDateTime) {
                 Text(
                     if (alarms.isEmpty()) "Maak een wekker aan om goed de dag te beginnen." else "Zet een wekker aan om hier te zien wanneer hij afgaat.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.85f),
+                    color = content.copy(alpha = 0.85f),
                 )
             }
         }

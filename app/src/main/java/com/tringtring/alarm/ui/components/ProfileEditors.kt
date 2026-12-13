@@ -104,6 +104,8 @@ import kotlin.math.roundToInt
 /** De velden van een [AlarmProfile] die per wekker overschreven kunnen worden. */
 enum class ProfileField { SOUND, VOLUME, FADE_IN, VIBRATE, SNOOZE_MINUTES, MAX_SNOOZES, WAKE_CHECK, BACKGROUND, INFO_WIDGETS, LIGHTS }
 
+val AllProfileFields: Set<ProfileField> = ProfileField.entries.toSet()
+
 fun AlarmOverrides.isSet(field: ProfileField): Boolean = when (field) {
     ProfileField.SOUND -> sound != null
     ProfileField.VOLUME -> volumePct != null
@@ -156,6 +158,9 @@ sealed interface FieldMode {
  * [onReset], zodat overgeërfde waarden grijs met een 'Standaard'-badge verschijnen) en in de globale
  * instellingen (zonder; [overridden] = null).
  *
+ * @param fields welke velden getoond worden (standaard alle); de instellingen tonen per categorie een deel.
+ * @param initiallyExpanded uitklapbare velden die bij de eerste weergave al open staan.
+ * @param fieldModifier extra modifier per veld, bijv. om naar een veld te kunnen scrollen.
  * @param profile de effectieve waarden die getoond worden.
  * @param onChange wordt aangeroepen met het gewijzigde veld en het profiel met de nieuwe waarde.
  */
@@ -167,95 +172,132 @@ fun AlarmProfileEditor(
     modifier: Modifier = Modifier,
     overridden: ((ProfileField) -> Boolean)? = null,
     onReset: (ProfileField) -> Unit = {},
+    fields: Set<ProfileField> = AllProfileFields,
+    initiallyExpanded: Set<ProfileField> = emptySet(),
+    fieldModifier: @Composable (ProfileField) -> Modifier = { Modifier },
 ) {
     fun mode(f: ProfileField): FieldMode =
         if (overridden == null) FieldMode.Global else FieldMode.PerAlarm(overridden(f)) { onReset(f) }
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        FieldCard(
-            icon = Icons.Rounded.MusicNote,
-            title = "Geluid",
-            summary = soundSummary(profile.sound),
-            mode = mode(ProfileField.SOUND),
-            expandable = true,
-        ) {
-            SoundEditor(profile.sound, profile.volumePct) { onChange(ProfileField.SOUND, profile.copy(sound = it)) }
+        if (ProfileField.SOUND in fields) {
+            FieldCard(
+                modifier = fieldModifier(ProfileField.SOUND),
+                icon = Icons.Rounded.MusicNote,
+                title = "Geluid",
+                summary = soundSummary(profile.sound),
+                mode = mode(ProfileField.SOUND),
+                expandable = true,
+                initiallyExpanded = ProfileField.SOUND in initiallyExpanded,
+            ) {
+                SoundEditor(profile.sound, profile.volumePct) { onChange(ProfileField.SOUND, profile.copy(sound = it)) }
+            }
         }
-        FieldCard(
-            icon = Icons.AutoMirrored.Rounded.VolumeUp,
-            title = "Volume",
-            summary = "${profile.volumePct}%",
-            mode = mode(ProfileField.VOLUME),
-        ) {
-            VolumeEditor(profile.volumePct) { onChange(ProfileField.VOLUME, profile.copy(volumePct = it)) }
+        if (ProfileField.VOLUME in fields) {
+            FieldCard(
+                modifier = fieldModifier(ProfileField.VOLUME),
+                icon = Icons.AutoMirrored.Rounded.VolumeUp,
+                title = "Volume",
+                summary = "${profile.volumePct}%",
+                mode = mode(ProfileField.VOLUME),
+            ) {
+                VolumeEditor(profile.volumePct) { onChange(ProfileField.VOLUME, profile.copy(volumePct = it)) }
+            }
         }
-        FieldCard(
-            icon = Icons.AutoMirrored.Rounded.TrendingUp,
-            title = "Fade-in duur",
-            summary = formatSeconds(profile.fadeInSeconds, "Direct vol volume"),
-            mode = mode(ProfileField.FADE_IN),
-        ) {
-            FadeInEditor(profile.fadeInSeconds) { onChange(ProfileField.FADE_IN, profile.copy(fadeInSeconds = it)) }
+        if (ProfileField.FADE_IN in fields) {
+            FieldCard(
+                modifier = fieldModifier(ProfileField.FADE_IN),
+                icon = Icons.AutoMirrored.Rounded.TrendingUp,
+                title = "Fade-in duur",
+                summary = formatSeconds(profile.fadeInSeconds, "Direct vol volume"),
+                mode = mode(ProfileField.FADE_IN),
+            ) {
+                FadeInEditor(profile.fadeInSeconds) { onChange(ProfileField.FADE_IN, profile.copy(fadeInSeconds = it)) }
+            }
         }
-        FieldCard(
-            icon = Icons.Rounded.Vibration,
-            title = "Trillen",
-            summary = if (profile.vibrate) "Aan" else "Uit",
-            mode = mode(ProfileField.VIBRATE),
-            headerTrailing = {
-                Switch(checked = profile.vibrate, onCheckedChange = { onChange(ProfileField.VIBRATE, profile.copy(vibrate = it)) })
-            },
-        )
-        FieldCard(
-            icon = Icons.Rounded.Snooze,
-            title = "Snooze-duur",
-            summary = "${profile.snoozeMinutes} min",
-            mode = mode(ProfileField.SNOOZE_MINUTES),
-        ) {
-            SnoozeMinutesEditor(profile.snoozeMinutes) { onChange(ProfileField.SNOOZE_MINUTES, profile.copy(snoozeMinutes = it)) }
+        if (ProfileField.VIBRATE in fields) {
+            FieldCard(
+                modifier = fieldModifier(ProfileField.VIBRATE),
+                icon = Icons.Rounded.Vibration,
+                title = "Trillen",
+                summary = if (profile.vibrate) "Aan" else "Uit",
+                mode = mode(ProfileField.VIBRATE),
+                headerTrailing = {
+                    Switch(checked = profile.vibrate, onCheckedChange = { onChange(ProfileField.VIBRATE, profile.copy(vibrate = it)) })
+                },
+            )
         }
-        FieldCard(
-            icon = Icons.Rounded.Repeat,
-            title = "Maximaal aantal snoozes",
-            summary = formatMaxSnoozes(profile.maxSnoozes),
-            mode = mode(ProfileField.MAX_SNOOZES),
-        ) {
-            MaxSnoozesEditor(profile.maxSnoozes) { onChange(ProfileField.MAX_SNOOZES, profile.copy(maxSnoozes = it)) }
+        if (ProfileField.SNOOZE_MINUTES in fields) {
+            FieldCard(
+                modifier = fieldModifier(ProfileField.SNOOZE_MINUTES),
+                icon = Icons.Rounded.Snooze,
+                title = "Snooze-duur",
+                summary = "${profile.snoozeMinutes} min",
+                mode = mode(ProfileField.SNOOZE_MINUTES),
+            ) {
+                SnoozeMinutesEditor(profile.snoozeMinutes) { onChange(ProfileField.SNOOZE_MINUTES, profile.copy(snoozeMinutes = it)) }
+            }
         }
-        FieldCard(
-            icon = Icons.Rounded.WbSunny,
-            title = "Wake-up check",
-            summary = if (profile.wakeCheck.enabled) "Aan, na ${profile.wakeCheck.delayMinutes} min" else "Uit",
-            mode = mode(ProfileField.WAKE_CHECK),
-        ) {
-            WakeCheckEditor(profile.wakeCheck) { onChange(ProfileField.WAKE_CHECK, profile.copy(wakeCheck = it)) }
+        if (ProfileField.MAX_SNOOZES in fields) {
+            FieldCard(
+                modifier = fieldModifier(ProfileField.MAX_SNOOZES),
+                icon = Icons.Rounded.Repeat,
+                title = "Maximaal aantal snoozes",
+                summary = formatMaxSnoozes(profile.maxSnoozes),
+                mode = mode(ProfileField.MAX_SNOOZES),
+            ) {
+                MaxSnoozesEditor(profile.maxSnoozes) { onChange(ProfileField.MAX_SNOOZES, profile.copy(maxSnoozes = it)) }
+            }
         }
-        FieldCard(
-            icon = Icons.Rounded.Wallpaper,
-            title = "Achtergrond",
-            summary = backgroundSummary(profile.background),
-            mode = mode(ProfileField.BACKGROUND),
-            expandable = true,
-        ) {
-            BackgroundEditor(profile.background) { onChange(ProfileField.BACKGROUND, profile.copy(background = it)) }
+        if (ProfileField.WAKE_CHECK in fields) {
+            FieldCard(
+                modifier = fieldModifier(ProfileField.WAKE_CHECK),
+                icon = Icons.Rounded.WbSunny,
+                title = "Wake-up check",
+                summary = if (profile.wakeCheck.enabled) "Aan, na ${profile.wakeCheck.delayMinutes} min" else "Uit",
+                mode = mode(ProfileField.WAKE_CHECK),
+            ) {
+                WakeCheckEditor(profile.wakeCheck) { onChange(ProfileField.WAKE_CHECK, profile.copy(wakeCheck = it)) }
+            }
         }
-        FieldCard(
-            icon = Icons.Rounded.Dashboard,
-            title = "Info op het wekkerscherm",
-            summary = if (profile.infoWidgets.isEmpty()) "Niets" else profile.infoWidgets.joinToString(", ") { it.label },
-            mode = mode(ProfileField.INFO_WIDGETS),
-            expandable = true,
-        ) {
-            InfoWidgetsEditor(profile.infoWidgets) { onChange(ProfileField.INFO_WIDGETS, profile.copy(infoWidgets = it)) }
+        if (ProfileField.BACKGROUND in fields) {
+            FieldCard(
+                modifier = fieldModifier(ProfileField.BACKGROUND),
+                icon = Icons.Rounded.Wallpaper,
+                title = "Achtergrond",
+                summary = backgroundSummary(profile.background),
+                mode = mode(ProfileField.BACKGROUND),
+                expandable = true,
+                initiallyExpanded = ProfileField.BACKGROUND in initiallyExpanded,
+            ) {
+                BackgroundEditor(profile.background) { onChange(ProfileField.BACKGROUND, profile.copy(background = it)) }
+            }
         }
-        FieldCard(
-            icon = Icons.Rounded.Lightbulb,
-            title = "Lampen",
-            summary = lightsSummary(profile.lights),
-            mode = mode(ProfileField.LIGHTS),
-            expandable = true,
-        ) {
-            LightsEditor(profile.lights, haConfig) { onChange(ProfileField.LIGHTS, profile.copy(lights = it)) }
+        if (ProfileField.INFO_WIDGETS in fields) {
+            FieldCard(
+                modifier = fieldModifier(ProfileField.INFO_WIDGETS),
+                icon = Icons.Rounded.Dashboard,
+                title = "Info op het wekkerscherm",
+                summary = if (profile.infoWidgets.isEmpty()) "Niets" else profile.infoWidgets.joinToString(", ") { it.label },
+                mode = mode(ProfileField.INFO_WIDGETS),
+                expandable = true,
+                initiallyExpanded = ProfileField.INFO_WIDGETS in initiallyExpanded,
+            ) {
+                InfoWidgetsEditor(profile.infoWidgets) { onChange(ProfileField.INFO_WIDGETS, profile.copy(infoWidgets = it)) }
+            }
+        }
+        if (ProfileField.LIGHTS in fields) {
+            FieldCard(
+                modifier = fieldModifier(ProfileField.LIGHTS),
+                icon = Icons.Rounded.Lightbulb,
+                title = "Lampen",
+                summary = lightsSummary(profile.lights),
+                mode = mode(ProfileField.LIGHTS),
+                expandable = true,
+                initiallyExpanded = ProfileField.LIGHTS in initiallyExpanded,
+            ) {
+                LightsEditor(profile.lights, haConfig) { onChange(ProfileField.LIGHTS, profile.copy(lights = it)) }
+            }
         }
     }
 }
@@ -290,10 +332,11 @@ fun FieldCard(
     mode: FieldMode,
     modifier: Modifier = Modifier,
     expandable: Boolean = false,
+    initiallyExpanded: Boolean = false,
     headerTrailing: (@Composable () -> Unit)? = null,
     content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
-    var expanded by rememberSaveable(title) { mutableStateOf(false) }
+    var expanded by rememberSaveable(title) { mutableStateOf(initiallyExpanded) }
     val inherited = mode is FieldMode.PerAlarm && !mode.overridden
     val overridden = mode is FieldMode.PerAlarm && mode.overridden
     val dim = if (inherited) 0.55f else 1f
@@ -791,7 +834,7 @@ fun InfoWidgetsEditor(value: List<InfoWidget>, onChange: (List<InfoWidget>) -> U
 fun LightsEditor(value: LightSettings, haConfig: HomeAssistantConfig, onChange: (LightSettings) -> Unit) {
     if (!haConfig.isConfigured) {
         Text(
-            "Koppel eerst Home Assistant onder Instellingen om lampen langzaam aan te laten gaan.",
+            "Koppel eerst Home Assistant (Instellingen, Lampen & Home Assistant) om lampen langzaam aan te laten gaan.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 6.dp),

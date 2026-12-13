@@ -1,23 +1,35 @@
 package com.tringtring.alarm.ui.theme
 
-import android.app.Activity
+import android.content.Context
+import android.content.res.Configuration
+import android.graphics.drawable.ColorDrawable
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.ColorScheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import com.tringtring.alarm.appContainer
 
-/** Vaste merkkleuren (los van licht/donker), o.a. voor illustraties. */
+/**
+ * Vaste merkkleuren van het standaardthema 'Nacht'. Voor themabewuste kleuren gebruik je
+ * [LocalTringPalette]; deze constanten blijven bestaan voor schermen die altijd donker zijn
+ * (zoals het wekkerscherm).
+ */
 object TringColors {
     val Night = Color(0xFF0F0D24)
     val NightDeep = Color(0xFF08071A)
@@ -35,75 +47,6 @@ object TringColors {
     val sunriseVertical: Brush get() = Brush.verticalGradient(listOf(Sun, Orange, Coral))
 }
 
-private val DarkColors = darkColorScheme(
-    primary = Color(0xFFFFB067),
-    onPrimary = Color(0xFF3D1E00),
-    primaryContainer = Color(0xFF6A3810),
-    onPrimaryContainer = Color(0xFFFFDCC2),
-    secondary = Color(0xFFC0BAFF),
-    onSecondary = Color(0xFF241D6B),
-    secondaryContainer = Color(0xFF363173),
-    onSecondaryContainer = Color(0xFFE3DFFF),
-    tertiary = Color(0xFFFF8F8C),
-    onTertiary = Color(0xFF5A1214),
-    tertiaryContainer = Color(0xFF7A2A2A),
-    onTertiaryContainer = Color(0xFFFFDAD7),
-    error = Color(0xFFFFB4AB),
-    onError = Color(0xFF690005),
-    errorContainer = Color(0xFF93000A),
-    onErrorContainer = Color(0xFFFFDAD6),
-    background = Color(0xFF0F0D24),
-    onBackground = Color(0xFFE9E6FF),
-    surface = Color(0xFF0F0D24),
-    onSurface = Color(0xFFE9E6FF),
-    surfaceVariant = Color(0xFF2C2950),
-    onSurfaceVariant = Color(0xFFB9B5D9),
-    surfaceTint = Color(0xFFFFB067),
-    inverseSurface = Color(0xFFE9E6FF),
-    inverseOnSurface = Color(0xFF1C1A38),
-    inversePrimary = Color(0xFF8A4A16),
-    outline = Color(0xFF6F6B95),
-    outlineVariant = Color(0xFF3A3762),
-    scrim = Color(0xFF000000),
-    surfaceBright = Color(0xFF2F2C55),
-    surfaceDim = Color(0xFF0F0D24),
-    surfaceContainerLowest = Color(0xFF0A091B),
-    surfaceContainerLow = Color(0xFF161431),
-    surfaceContainer = Color(0xFF1B1938),
-    surfaceContainerHigh = Color(0xFF242144),
-    surfaceContainerHighest = Color(0xFF2E2B52),
-)
-
-private val LightColors = lightColorScheme(
-    primary = Color(0xFFA3520F),
-    onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFFFDCC2),
-    onPrimaryContainer = Color(0xFF331200),
-    secondary = Color(0xFF4F48A6),
-    onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFE3DFFF),
-    onSecondaryContainer = Color(0xFF130A5F),
-    tertiary = Color(0xFFB3383A),
-    onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFFFDAD7),
-    onTertiaryContainer = Color(0xFF410006),
-    background = Color(0xFFFCF8FF),
-    onBackground = Color(0xFF1B1A2E),
-    surface = Color(0xFFFCF8FF),
-    onSurface = Color(0xFF1B1A2E),
-    surfaceVariant = Color(0xFFE5E0F5),
-    onSurfaceVariant = Color(0xFF48455E),
-    outline = Color(0xFF79758F),
-    outlineVariant = Color(0xFFCAC5DD),
-    surfaceBright = Color(0xFFFCF8FF),
-    surfaceDim = Color(0xFFDCD8E9),
-    surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFF6F2FF),
-    surfaceContainer = Color(0xFFF0ECFA),
-    surfaceContainerHigh = Color(0xFFEAE6F5),
-    surfaceContainerHighest = Color(0xFFE4E0EF),
-)
-
 private val TringShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
     small = RoundedCornerShape(12.dp),
@@ -113,26 +56,73 @@ private val TringShapes = Shapes(
 )
 
 /** true als het donkere thema actief is (voor illustraties die zich aanpassen). */
-val LocalIsDarkTheme = staticCompositionLocalOf { true }
+val LocalIsDarkTheme = androidx.compose.runtime.staticCompositionLocalOf { true }
 
+/** Of Android zelf in donkere modus staat (buiten Compose). */
+fun Context.isSystemDark(): Boolean =
+    (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+
+/** Het thema uit de opgeslagen instellingen, buiten Compose (bijv. in onCreate). */
+fun Context.currentAppTheme(): AppTheme =
+    AppThemes.resolve(appContainer.settings.current.themeId, isSystemDark())
+
+/**
+ * Edge-to-edge met iconkleuren in de systeembalken die passen bij het thema (donkere iconen bij
+ * een licht thema) en een vensterachtergrond in de themakleur, zodat er bij het openen of wisselen
+ * niets donker of licht doorflitst.
+ */
+fun ComponentActivity.applyThemeToWindow(theme: AppTheme) {
+    val transparent = android.graphics.Color.TRANSPARENT
+    val bars = if (theme.isDark) SystemBarStyle.dark(transparent) else SystemBarStyle.light(transparent, transparent)
+    enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+    window.setBackgroundDrawable(ColorDrawable(theme.colorScheme.background.toArgb()))
+    WindowCompat.getInsetsController(window, window.decorView).apply {
+        isAppearanceLightStatusBars = !theme.isDark
+        isAppearanceLightNavigationBars = !theme.isDark
+    }
+}
+
+/** Het door de gebruiker gekozen thema-id ('systeem' inbegrepen), live uit de instellingen. */
+@Composable
+fun rememberSelectedThemeId(): String {
+    val context = LocalContext.current
+    val view = LocalView.current
+    if (view.isInEditMode) return AppThemes.NACHT
+    val repo = remember(context) { context.appContainer.settings }
+    val settings by repo.settings.collectAsState()
+    return settings.themeId
+}
+
+/**
+ * App-thema. Leest het gekozen thema live uit de instellingen (wijzigen werkt direct, zonder
+ * herstart) en zet de kleur van de iconen in de status- en navigatiebalk passend bij licht/donker.
+ *
+ * @param themeId optioneel vast thema-id; standaard het thema uit de instellingen.
+ */
 @Composable
 fun TringTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    themeId: String? = null,
     content: @Composable () -> Unit,
 ) {
-    val colors: ColorScheme = if (darkTheme) DarkColors else LightColors
+    val selected = themeId ?: rememberSelectedThemeId()
+    val systemDark = isSystemInDarkTheme()
+    val theme = remember(selected, systemDark) { AppThemes.resolve(selected, systemDark) }
     val view = LocalView.current
+
     if (!view.isInEditMode) {
-        SideEffect {
-            val window = (view.context as? Activity)?.window ?: return@SideEffect
-            val controller = WindowCompat.getInsetsController(window, view)
-            controller.isAppearanceLightStatusBars = !darkTheme
-            controller.isAppearanceLightNavigationBars = !darkTheme
+        DisposableEffect(theme.id) {
+            (view.context as? ComponentActivity)?.applyThemeToWindow(theme)
+            onDispose { }
         }
     }
-    androidx.compose.runtime.CompositionLocalProvider(LocalIsDarkTheme provides darkTheme) {
+
+    CompositionLocalProvider(
+        LocalIsDarkTheme provides theme.isDark,
+        LocalTringPalette provides theme.palette,
+        LocalAppTheme provides theme,
+    ) {
         MaterialTheme(
-            colorScheme = colors,
+            colorScheme = theme.colorScheme,
             typography = TringTypography,
             shapes = TringShapes,
             content = content,
