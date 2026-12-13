@@ -212,24 +212,6 @@ private fun NextAlarmHeader(alarms: List<Alarm>, now: ZonedDateTime) {
                 shape,
             ),
     ) {
-        // decoratieve zonsopgang rechtsonder
-        Canvas(Modifier.matchParentSize()) {
-            val r = size.height * 0.55f
-            val c = Offset(size.width - r * 0.55f, size.height + r * 0.15f)
-            drawCircle(TringColors.Sun.copy(alpha = 0.10f), r * 1.5f, c)
-            drawCircle(TringColors.Sun.copy(alpha = 0.16f), r * 1.15f, c)
-            drawCircle(Brush.verticalGradient(listOf(TringColors.Sun, TringColors.Orange), startY = c.y - r, endY = c.y), r * 0.8f, c)
-            for (i in 0..5) {
-                val a = Math.toRadians((-170 + i * 28).toDouble())
-                drawLine(
-                    TringColors.Sun.copy(alpha = 0.35f),
-                    Offset(c.x + r * 0.95f * kotlin.math.cos(a).toFloat(), c.y + r * 0.95f * kotlin.math.sin(a).toFloat()),
-                    Offset(c.x + r * 1.08f * kotlin.math.cos(a).toFloat(), c.y + r * 1.08f * kotlin.math.sin(a).toFloat()),
-                    strokeWidth = 6f,
-                    cap = StrokeCap.Round,
-                )
-            }
-        }
         Column(Modifier.padding(horizontal = 22.dp, vertical = 20.dp)) {
             Text(
                 if (next != null) "Volgende wekker" else "Geen wekker gepland",
@@ -260,7 +242,6 @@ private fun NextAlarmHeader(alarms: List<Alarm>, now: ZonedDateTime) {
                     if (alarms.isEmpty()) "Maak een wekker aan om goed de dag te beginnen." else "Zet een wekker aan om hier te zien wanneer hij afgaat.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.White.copy(alpha = 0.85f),
-                    modifier = Modifier.padding(end = 80.dp),
                 )
             }
         }

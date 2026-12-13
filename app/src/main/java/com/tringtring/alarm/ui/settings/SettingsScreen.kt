@@ -155,8 +155,12 @@ fun SettingsScreen() {
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    com.tringtring.alarm.ui.components.ExactDurationRow(
+                        "Minimale gebruiksduur", sleep.minRealUsageSeconds, minSeconds = 5, maxSeconds = 1800,
+                        onChange = { sec -> repo.update { it.copy(sleep = it.sleep.copy(minRealUsageSeconds = sec)) } },
+                    )
                     Slider(
-                        value = sleep.minRealUsageSeconds.toFloat(),
+                        value = sleep.minRealUsageSeconds.coerceIn(10, 300).toFloat(),
                         onValueChange = { v ->
                             val sec = ((v / 10f).roundToInt() * 10).coerceIn(10, 300)
                             if (sec != sleep.minRealUsageSeconds) repo.update { it.copy(sleep = it.sleep.copy(minRealUsageSeconds = sec)) }

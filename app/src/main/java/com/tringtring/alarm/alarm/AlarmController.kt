@@ -7,6 +7,7 @@ import android.provider.Settings
 import android.util.Log
 import com.tringtring.alarm.appContainer
 import com.tringtring.alarm.data.AlarmProfile
+import com.tringtring.alarm.ha.LightFadeController
 import com.tringtring.alarm.sleep.SleepTracker
 import com.tringtring.alarm.ui.ringing.WakeCheckActivity
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -114,6 +115,9 @@ object AlarmController {
         val now = System.currentTimeMillis()
         AlarmScheduler.cancelSnooze(ctx, alarmId)
         Notifications.cancelSnoozed(ctx, alarmId)
+        // Uitgezet voordat de lampvertraging voorbij is: lampen blijven uit.
+        runCatching { LightFadeController.cancelIfWaiting(ctx) }
+            .onFailure { Log.w(TAG, "LightFadeController.cancelIfWaiting mislukt", it) }
         runCatching { SleepTracker.onAlarmDismissed(ctx, alarmId, now) }
             .onFailure { Log.w(TAG, "SleepTracker.onAlarmDismissed mislukt", it) }
         if (profile.wakeCheck.enabled) {

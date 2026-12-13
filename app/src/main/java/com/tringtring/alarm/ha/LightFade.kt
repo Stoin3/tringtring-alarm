@@ -70,6 +70,21 @@ object LightFadeController {
         }
     }
 
+    /** true zolang de service nog op de vertraging wacht (lampen nog niet aangeraakt). */
+    @Volatile
+    internal var waitingForDelay: Boolean = false
+
+    /**
+     * Wordt aangeroepen als de wekker wordt uitgezet. Is de vertraging nog niet voorbij, dan wordt de fade
+     * geannuleerd en blijven de lampen uit. Zijn de lampen al begonnen, dan loopt de fade gewoon door.
+     */
+    fun cancelIfWaiting(context: Context) {
+        if (!waitingForDelay) return
+        Log.i(TAG, "Wekker uitgezet tijdens de vertraging: lampen blijven uit")
+        waitingForDelay = false
+        stop(context)
+    }
+
     /** Stop een lopende fade (lampen blijven op hun huidige stand). */
     fun stop(context: Context) {
         try {
@@ -157,7 +172,14 @@ class LightFadeService : Service() {
     }
 
     private suspend fun runFade(client: HomeAssistantClient, entities: List<String>, target: Int, delaySec: Int, fadeSec: Int) {
-        if (delaySec > 0) delay(delaySec * 1000L)
+        if (delaySec > 0) {
+            LightFadeController.waitingForDelay = true
+            try {
+                delay(delaySec * 1000L)
+            } finally {
+                LightFadeController.waitingForDelay = false
+            }
+        }
         val plan = FadePlan.plan(target, fadeSec)
         val t0 = SystemClock.elapsedRealtime()
         var failures = 0

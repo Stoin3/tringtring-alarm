@@ -536,6 +536,7 @@ private fun LabeledSlider(
 
 @Composable
 fun VolumeEditor(value: Int, onChange: (Int) -> Unit) {
+    ExactNumberRow("Eindvolume", value, min = 1, max = 100, unit = "%", onChange = onChange)
     LabeledSlider(
         value = value.toFloat(),
         onValueChange = { v -> v.roundToInt().coerceIn(1, 100).let { if (it != value) onChange(it) } },
@@ -546,11 +547,12 @@ fun VolumeEditor(value: Int, onChange: (Int) -> Unit) {
     )
 }
 
-/** Mogelijke fade-in duren in seconden (0 s .. 10 min). */
+/** Mogelijke fade-in duren in seconden voor de slider (0 s .. 10 min); exact invullen kan tot 60 min. */
 val FadeInSteps = listOf(0, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 300, 420, 600)
 
 @Composable
 fun FadeInEditor(value: Int, onChange: (Int) -> Unit) {
+    ExactDurationRow("Fade-in duur", value, minSeconds = 0, maxSeconds = 3600, onChange = onChange, zeroText = "Direct")
     val index = FadeInSteps.indices.minByOrNull { kotlin.math.abs(FadeInSteps[it] - value) } ?: 0
     LabeledSlider(
         value = index.toFloat(),
@@ -561,7 +563,7 @@ fun FadeInEditor(value: Int, onChange: (Int) -> Unit) {
         endLabel = "10 min",
     )
     Text(
-        "Het volume klimt in deze tijd van stil naar het ingestelde volume.",
+        "Het volume klimt in deze tijd van stil naar het ingestelde volume. Tik op de waarde om een exacte tijd in te vullen.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -569,8 +571,12 @@ fun FadeInEditor(value: Int, onChange: (Int) -> Unit) {
 
 @Composable
 fun SnoozeMinutesEditor(value: Int, onChange: (Int) -> Unit) {
+    ExactDurationRow(
+        "Snooze-duur", value * 60, minSeconds = 60, maxSeconds = 120 * 60,
+        onChange = { onChange((it / 60).coerceIn(1, 120)) }, withSeconds = false,
+    )
     LabeledSlider(
-        value = value.toFloat(),
+        value = value.coerceIn(1, 30).toFloat(),
         onValueChange = { v -> v.roundToInt().coerceIn(1, 30).let { if (it != value) onChange(it) } },
         valueRange = 1f..30f,
         steps = 28,
@@ -584,6 +590,10 @@ private val MaxSnoozeSteps = (0..10).toList() + (-1)
 
 @Composable
 fun MaxSnoozesEditor(value: Int, onChange: (Int) -> Unit) {
+    ExactNumberRow(
+        "Maximaal", if (value < 0) -1 else value, min = 0, max = 99, unit = " keer",
+        onChange = onChange, valueText = formatMaxSnoozes(value), specialOption = "Onbeperkt" to -1,
+    )
     val index = MaxSnoozeSteps.indexOf(if (value < 0) -1 else value.coerceIn(0, 10)).coerceAtLeast(0)
     LabeledSlider(
         value = index.toFloat(),
@@ -612,9 +622,13 @@ fun WakeCheckEditor(value: WakeCheckSettings, onChange: (WakeCheckSettings) -> U
     )
     AnimatedVisibility(value.enabled) {
         Column {
-            Text("Wachttijd: ${value.delayMinutes} min", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
+            ExactDurationRow(
+                "Wachttijd", value.delayMinutes * 60, minSeconds = 60, maxSeconds = 180 * 60,
+                onChange = { onChange(value.copy(delayMinutes = (it / 60).coerceIn(1, 180))) }, withSeconds = false,
+                modifier = Modifier.padding(top = 4.dp),
+            )
             LabeledSlider(
-                value = value.delayMinutes.toFloat(),
+                value = value.delayMinutes.coerceIn(1, 30).toFloat(),
                 onValueChange = { v -> v.roundToInt().coerceIn(1, 30).let { if (it != value.delayMinutes) onChange(value.copy(delayMinutes = it)) } },
                 valueRange = 1f..30f,
                 steps = 28,

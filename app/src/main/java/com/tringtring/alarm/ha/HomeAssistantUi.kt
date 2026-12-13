@@ -26,6 +26,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import com.tringtring.alarm.ui.components.ExactDurationRow
+import com.tringtring.alarm.ui.components.ExactNumberRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -254,7 +256,11 @@ fun LightSettingsEditor(
         Spacer(Modifier.height(12.dp))
         // Maximale felheid
         var brightness by remember(settings.targetBrightnessPct) { mutableFloatStateOf(settings.targetBrightnessPct.toFloat()) }
-        LabeledValue("Maximale felheid", "${brightness.roundToInt()}%")
+        ExactNumberRow(
+            "Maximale felheid", settings.targetBrightnessPct, min = 1, max = 100, unit = "%",
+            valueText = "${brightness.roundToInt()}%",
+            onChange = { onChange(settings.copy(targetBrightnessPct = it)) },
+        )
         Row(verticalAlignment = Alignment.CenterVertically) {
             HaBulbGlyph(Modifier.size(20.dp), level = 0.15f)
             Slider(
@@ -275,16 +281,21 @@ fun LightSettingsEditor(
         Spacer(Modifier.height(12.dp))
         // Vertraging
         var delayIdx by remember(settings.delaySeconds) { mutableIntStateOf(nearestIndex(DELAY_OPTIONS, settings.delaySeconds)) }
-        LabeledValue("Vertraging", formatSeconds(DELAY_OPTIONS[delayIdx]))
+        var delayDragging by remember { mutableStateOf(false) }
+        ExactDurationRow(
+            "Vertraging", if (delayDragging) DELAY_OPTIONS[delayIdx] else settings.delaySeconds,
+            minSeconds = 0, maxSeconds = 4 * 3600, zeroText = "Direct",
+            onChange = { onChange(settings.copy(delaySeconds = it)) },
+        )
         Slider(
             value = delayIdx.toFloat(),
-            onValueChange = { delayIdx = it.roundToInt().coerceIn(0, DELAY_OPTIONS.lastIndex) },
-            onValueChangeFinished = { onChange(settings.copy(delaySeconds = DELAY_OPTIONS[delayIdx])) },
+            onValueChange = { delayDragging = true; delayIdx = it.roundToInt().coerceIn(0, DELAY_OPTIONS.lastIndex) },
+            onValueChangeFinished = { delayDragging = false; onChange(settings.copy(delaySeconds = DELAY_OPTIONS[delayIdx])) },
             valueRange = 0f..DELAY_OPTIONS.lastIndex.toFloat(),
             steps = DELAY_OPTIONS.size - 2,
         )
         Text(
-            "Tijd na het afgaan van de wekker voordat de lampen aangaan.",
+            "Tijd na het afgaan van de wekker voordat de lampen aangaan. Zet je de wekker uit voordat deze tijd voorbij is, dan blijven de lampen uit.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -292,27 +303,24 @@ fun LightSettingsEditor(
         Spacer(Modifier.height(12.dp))
         // Fade-duur
         var fadeIdx by remember(settings.fadeSeconds) { mutableIntStateOf(nearestIndex(FADE_OPTIONS, settings.fadeSeconds)) }
-        LabeledValue("Fade-duur", formatSeconds(FADE_OPTIONS[fadeIdx]))
+        var fadeDragging by remember { mutableStateOf(false) }
+        ExactDurationRow(
+            "Fade-duur", if (fadeDragging) FADE_OPTIONS[fadeIdx] else settings.fadeSeconds,
+            minSeconds = 1, maxSeconds = 4 * 3600,
+            onChange = { onChange(settings.copy(fadeSeconds = it)) },
+        )
         Slider(
             value = fadeIdx.toFloat(),
-            onValueChange = { fadeIdx = it.roundToInt().coerceIn(0, FADE_OPTIONS.lastIndex) },
-            onValueChangeFinished = { onChange(settings.copy(fadeSeconds = FADE_OPTIONS[fadeIdx])) },
+            onValueChange = { fadeDragging = true; fadeIdx = it.roundToInt().coerceIn(0, FADE_OPTIONS.lastIndex) },
+            onValueChangeFinished = { fadeDragging = false; onChange(settings.copy(fadeSeconds = FADE_OPTIONS[fadeIdx])) },
             valueRange = 0f..FADE_OPTIONS.lastIndex.toFloat(),
             steps = FADE_OPTIONS.size - 2,
         )
         Text(
-            "Hoe lang het duurt om van 1% naar ${brightness.roundToInt()}% te gaan. De fade loopt door als je de wekker al hebt uitgezet.",
+            "Hoe lang het duurt om van 1% naar ${brightness.roundToInt()}% te gaan. Zijn de lampen al begonnen, dan loopt de fade door als je de wekker uitzet.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-    }
-}
-
-@Composable
-private fun LabeledValue(label: String, value: String) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-        Text(value, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
     }
 }
 
