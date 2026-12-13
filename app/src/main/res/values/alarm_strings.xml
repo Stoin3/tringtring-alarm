@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Notificatiekanalen (wekker-engine) -->
+    <string name="alarm_channel_alarm">Wekker</string>
+    <string name="alarm_channel_alarm_desc">Melding terwijl een wekker afgaat</string>
+    <string name="alarm_channel_wake_check">Wakker-check</string>
+    <string name="alarm_channel_wake_check_desc">Controle of je echt wakker bent na het uitzetten van de wekker</string>
+    <string name="alarm_channel_status">Status</string>
+    <string name="alarm_channel_status_desc">Gesnoozede wekkers en andere statusmeldingen</string>
+    <string name="alarm_channel_lights">Lampen</string>
+    <string name="alarm_channel_lights_desc">Melding terwijl de lampen langzaam aangaan</string>
+
+    <!-- Acties -->
+    <string name="alarm_action_snooze">Snooze</string>
+    <string name="alarm_action_dismiss">Uit</string>
+    <string name="alarm_action_awake">Ik ben wakker</string>
+
+    <!-- Teksten -->
+    <string name="alarm_default_title">Wekker</string>
+    <string name="alarm_ringing_text">Tik om het wekkerscherm te openen</string>
+    <string name="alarm_ringing_retry_text">Je hebt niet bevestigd dat je wakker bent</string>
+    <string name="alarm_snoozed_title">Gesnoozed tot %1$s</string>
+    <string name="alarm_wake_check_title">Ben je wakker?</string>
+    <string name="alarm_wake_check_text">Bevestig voor %1$s, anders gaat de wekker opnieuw af</string>
+    <string name="alarm_auto_stopped_title">Wekker automatisch gestopt</string>
+    <string name="alarm_auto_stopped_text">%1$s ging 30 minuten af zonder reactie</string>
+</resources>

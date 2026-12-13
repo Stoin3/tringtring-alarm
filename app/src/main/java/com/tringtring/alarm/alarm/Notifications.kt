@@ -1,8 +1,238 @@
 package com.tringtring.alarm.alarm
 
+import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import com.tringtring.alarm.R
+import com.tringtring.alarm.data.Alarm
+import com.tringtring.alarm.ui.MainActivity
+import com.tringtring.alarm.ui.ringing.AlarmRingingActivity
+import com.tringtring.alarm.ui.ringing.WakeCheckActivity
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
-// STUB(Agent A — wekker-engine)
 object Notifications {
-    fun createChannels(context: Context) {}
+    private const val TAG = "Notifications"
+
+    /** Afgaande wekker (hoog, geen kanaalgeluid: de service speelt zelf). */
+    const val CHANNEL_ALARM = "alarm"
+    /** 'Ben je wakker?' (hoog). */
+    const val CHANNEL_WAKE_CHECK = "wake_check"
+    /** Gesnoozed en andere statusmeldingen (laag). */
+    const val CHANNEL_STATUS = "status"
+    /** Voor de lampen-fade van Home Assistant (laag). */
+    const val CHANNEL_LIGHTS = "lights"
+
+    /** Notificatie-id van de afgaande wekker (foreground service). */
+    const val ID_RINGING = 4101
+    /** Gesnoozed (tag = wekker-id). */
+    const val ID_SNOOZED = 4102
+    const val ID_WAKE_CHECK = 4103
+    const val ID_AUTO_STOPPED = 4104
+
+    /** Klein notificatie-icoon, ook bruikbaar voor andere modules. */
+    val SMALL_ICON: Int get() = R.drawable.alarm_ic_notification
+
+    private val TIME = DateTimeFormatter.ofPattern("HH:mm")
+
+    fun createChannels(context: Context) {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        val alarm = NotificationChannel(
+            CHANNEL_ALARM, context.getString(R.string.alarm_channel_alarm), NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = context.getString(R.string.alarm_channel_alarm_desc)
+            setSound(null, null)
+            enableVibration(false)
+            setBypassDnd(true)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            setShowBadge(false)
+        }
+        val wakeCheck = NotificationChannel(
+            CHANNEL_WAKE_CHECK, context.getString(R.string.alarm_channel_wake_check), NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = context.getString(R.string.alarm_channel_wake_check_desc)
+            setSound(null, null)
+            enableVibration(false)
+            setBypassDnd(true)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            setShowBadge(false)
+        }
+        val status = NotificationChannel(
+            CHANNEL_STATUS, context.getString(R.string.alarm_channel_status), NotificationManager.IMPORTANCE_LOW,
+        ).apply {
+            description = context.getString(R.string.alarm_channel_status_desc)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            setShowBadge(false)
+        }
+        val lights = NotificationChannel(
+            CHANNEL_LIGHTS, context.getString(R.string.alarm_channel_lights), NotificationManager.IMPORTANCE_LOW,
+        ).apply {
+            description = context.getString(R.string.alarm_channel_lights_desc)
+            setShowBadge(false)
+        }
+        nm.createNotificationChannels(listOf(alarm, wakeCheck, status, lights))
+    }
+
+    // --- Afgaande wekker ---
+
+    internal fun ringing(context: Context, session: RingingSession): Notification {
+        val alarm = session.alarm
+        val ui = PendingIntent.getActivity(
+            context, AlarmScheduler.requestCode(alarm.id, 11),
+            AlarmRingingActivity.intent(context, alarm.id),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val builder = NotificationCompat.Builder(context, CHANNEL_ALARM)
+            .setSmallIcon(SMALL_ICON)
+            .setContentTitle(title(context, alarm))
+            .setContentText(
+                context.getString(if (session.isWakeCheckRetry) R.string.alarm_ringing_retry_text else R.string.alarm_ringing_text),
+            )
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setOnlyAlertOnce(true)
+            .setWhen(session.startedAtMillis)
+            .setShowWhen(true)
+            .setContentIntent(ui)
+            .setFullScreenIntent(ui, true)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+        if (session.canSnooze) {
+            builder.addAction(R.drawable.alarm_ic_snooze, context.getString(R.string.alarm_action_snooze),
+                actionIntent(context, AlarmReceiver.ACTION_SNOOZE, alarm.id))
+        }
+        builder.addAction(R.drawable.alarm_ic_stop, context.getString(R.string.alarm_action_dismiss),
+            actionIntent(context, AlarmReceiver.ACTION_DISMISS, alarm.id))
+        return builder.build()
+    }
+
+    /** Noodpad als de foreground service niet gestart kon worden: toon in elk geval het wekkerscherm. */
+    internal fun showRingingFallback(context: Context, session: RingingSession) {
+        post(context, null, ID_RINGING, ringing(context, session))
+    }
+
+    internal fun cancelRinging(context: Context) = cancel(context, null, ID_RINGING)
+
+    // --- Gesnoozed ---
+
+    internal fun showSnoozed(context: Context, alarm: Alarm, atMillis: Long) {
+        val at = Instant.ofEpochMilli(atMillis).atZone(ZoneId.systemDefault())
+        val open = PendingIntent.getActivity(
+            context, AlarmScheduler.requestCode(alarm.id, 12),
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val n = NotificationCompat.Builder(context, CHANNEL_STATUS)
+            .setSmallIcon(SMALL_ICON)
+            .setContentTitle(context.getString(R.string.alarm_snoozed_title, TIME.format(at)))
+            .setContentText(title(context, alarm))
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setSilent(true)
+            .setWhen(atMillis)
+            .setShowWhen(true)
+            .setUsesChronometer(true)
+            .setChronometerCountDown(true)
+            .setContentIntent(open)
+            .addAction(R.drawable.alarm_ic_stop, context.getString(R.string.alarm_action_dismiss),
+                actionIntent(context, AlarmReceiver.ACTION_DISMISS, alarm.id))
+            .build()
+        post(context, alarm.id, ID_SNOOZED, n)
+    }
+
+    internal fun cancelSnoozed(context: Context, alarmId: String) = cancel(context, alarmId, ID_SNOOZED)
+
+    // --- Wake-up check ---
+
+    internal fun showWakeCheck(context: Context, alarmId: String, deadlineMillis: Long) {
+        val deadline = Instant.ofEpochMilli(deadlineMillis).atZone(ZoneId.systemDefault())
+        val ui = PendingIntent.getActivity(
+            context, AlarmScheduler.requestCode(alarmId, 13),
+            WakeCheckActivity.intent(context, alarmId),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val n = NotificationCompat.Builder(context, CHANNEL_WAKE_CHECK)
+            .setSmallIcon(SMALL_ICON)
+            .setContentTitle(context.getString(R.string.alarm_wake_check_title))
+            .setContentText(context.getString(R.string.alarm_wake_check_text, TIME.format(deadline)))
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setWhen(deadlineMillis)
+            .setShowWhen(true)
+            .setUsesChronometer(true)
+            .setChronometerCountDown(true)
+            .setContentIntent(ui)
+            .setFullScreenIntent(ui, true)
+            .addAction(R.drawable.alarm_ic_check, context.getString(R.string.alarm_action_awake),
+                actionIntent(context, AlarmReceiver.ACTION_WAKE_CONFIRM, alarmId))
+            .build()
+        post(context, null, ID_WAKE_CHECK, n)
+    }
+
+    internal fun cancelWakeCheck(context: Context) = cancel(context, null, ID_WAKE_CHECK)
+
+    // --- Automatisch gestopt ---
+
+    internal fun showAutoStopped(context: Context, alarm: Alarm) {
+        val open = PendingIntent.getActivity(
+            context, AlarmScheduler.requestCode(alarm.id, 14),
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val n = NotificationCompat.Builder(context, CHANNEL_STATUS)
+            .setSmallIcon(SMALL_ICON)
+            .setContentTitle(context.getString(R.string.alarm_auto_stopped_title))
+            .setContentText(context.getString(R.string.alarm_auto_stopped_text, title(context, alarm)))
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setAutoCancel(true)
+            .setContentIntent(open)
+            .build()
+        post(context, alarm.id, ID_AUTO_STOPPED, n)
+    }
+
+    // --- Hulpfuncties ---
+
+    private fun title(context: Context, alarm: Alarm): String =
+        if (alarm.label.isBlank()) "${context.getString(R.string.alarm_default_title)} ${alarm.timeText}"
+        else "${alarm.timeText} - ${alarm.label}"
+
+    private fun actionIntent(context: Context, action: String, alarmId: String): PendingIntent =
+        PendingIntent.getBroadcast(
+            context, AlarmScheduler.requestCode(alarmId, action.hashCode()),
+            Intent(context, AlarmReceiver::class.java)
+                .setAction(action)
+                .setData(Uri.parse("tringtring://action/${Uri.encode(alarmId)}"))
+                .putExtra(AlarmExtras.ALARM_ID, alarmId),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
+    @SuppressLint("MissingPermission")
+    internal fun post(context: Context, tag: String?, id: Int, notification: Notification) {
+        try {
+            NotificationManagerCompat.from(context).notify(tag, id, notification)
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Geen toestemming voor notificaties", e)
+        } catch (e: Exception) {
+            Log.w(TAG, "Notificatie tonen mislukt", e)
+        }
+    }
+
+    private fun cancel(context: Context, tag: String?, id: Int) {
+        runCatching { NotificationManagerCompat.from(context).cancel(tag, id) }
+    }
 }
