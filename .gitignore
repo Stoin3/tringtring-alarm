@@ -8,4 +8,5 @@ local.properties
 /captures
 .kotlin/
 *.keystore
-!release/tringtring-release.keystore
+release/
+.claude/
