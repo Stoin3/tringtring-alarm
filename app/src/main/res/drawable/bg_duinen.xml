@@ -1,0 +1,6 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="360dp" android:height="780dp"
+    android:viewportWidth="360" android:viewportHeight="780">
+    <!-- PLACEHOLDER(Agent B) -->
+    <path android:fillColor="#FF2A2560" android:pathData="M0,0h360v780h-360z"/>
+</vector>
