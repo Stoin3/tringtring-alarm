@@ -135,7 +135,7 @@ fun WakeCheckScreen(check: WakeCheckSession?, onAwake: () -> Unit) {
                 Text(
                     "Ben je echt wakker?",
                     color = Ink,
-                    fontSize = 38.sp,
+                    fontFamily = com.tringtring.alarm.ui.theme.AppFonts.Display, fontSize = 38.sp,
                     lineHeight = 42.sp,
                     fontWeight = FontWeight.Black,
                     textAlign = TextAlign.Center,
@@ -157,7 +157,7 @@ fun WakeCheckScreen(check: WakeCheckSession?, onAwake: () -> Unit) {
                 Text(
                     "%d:%02d".format(secs / 60, secs % 60),
                     color = ringColor,
-                    fontSize = 56.sp,
+                    fontFamily = com.tringtring.alarm.ui.theme.AppFonts.Display, fontSize = 56.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.semantics { contentDescription = "Nog $secs seconden" },
                 )
@@ -196,7 +196,7 @@ private fun AwakeButton(fraction: Float, ringColor: Color, pulse: Float, onAwake
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Text("Wakker!", color = Ink, fontSize = 44.sp, fontWeight = FontWeight.Black)
+            Text("Wakker!", color = Ink, fontFamily = com.tringtring.alarm.ui.theme.AppFonts.Display, fontSize = 44.sp, fontWeight = FontWeight.Black)
         }
     }
 }

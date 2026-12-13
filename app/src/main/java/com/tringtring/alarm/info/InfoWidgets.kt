@@ -114,6 +114,7 @@ fun BigClock(modifier: Modifier = Modifier) {
         modifier = modifier,
         color = Color.White,
         style = TextStyle(
+            fontFamily = com.tringtring.alarm.ui.theme.AppFonts.Display,
             fontSize = 96.sp,
             lineHeight = 100.sp,
             fontWeight = FontWeight.Light,
@@ -131,7 +132,7 @@ fun DateLine(modifier: Modifier = Modifier) {
         text = dutchDate(now.toLocalDate()),
         modifier = modifier,
         color = Color.White.copy(alpha = 0.92f),
-        style = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Medium, shadow = TextShadow, textAlign = TextAlign.Center),
+        style = TextStyle(fontFamily = com.tringtring.alarm.ui.theme.AppFonts.Body, fontSize = 22.sp, fontWeight = FontWeight.Medium, shadow = TextShadow, textAlign = TextAlign.Center),
     )
 }
 

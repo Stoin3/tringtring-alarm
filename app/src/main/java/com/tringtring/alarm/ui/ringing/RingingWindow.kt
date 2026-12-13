@@ -40,6 +40,7 @@ internal fun RingingTheme(content: @Composable () -> Unit) {
             background = Color(0xFF14122B),
             surface = Color(0xFF1E1B4B),
         ),
+        typography = com.tringtring.alarm.ui.theme.TringTypography,
         content = content,
     )
 }

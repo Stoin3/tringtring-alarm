@@ -87,7 +87,7 @@ fun SnoozeButton(minutes: Int, snoozesLeft: Int?, onClick: () -> Unit, modifier:
         ZzzGlyph(Modifier.size(40.dp))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text("Snooze", color = Color(0xFF2A1636), fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            Text("Snooze", color = Color(0xFF2A1636), fontFamily = com.tringtring.alarm.ui.theme.AppFonts.Display, fontSize = 26.sp, fontWeight = FontWeight.Bold)
             Text(
                 when (snoozesLeft) {
                     null -> "onbeperkt snoozen"
@@ -98,7 +98,7 @@ fun SnoozeButton(minutes: Int, snoozesLeft: Int?, onClick: () -> Unit, modifier:
                 fontSize = 14.sp,
             )
         }
-        Text("$minutes min", color = Color(0xFF2A1636), fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+        Text("$minutes min", color = Color(0xFF2A1636), fontFamily = com.tringtring.alarm.ui.theme.AppFonts.Display, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

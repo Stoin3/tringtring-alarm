@@ -103,7 +103,7 @@ fun RingingScreen(
                     Text(
                         text = if (showTime) "${session.alarm.timeText}  ·  $title" else title,
                         color = Color.White,
-                        style = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.SemiBold, shadow = com.tringtring.alarm.info.TextShadow),
+                        style = TextStyle(fontFamily = com.tringtring.alarm.ui.theme.AppFonts.Display, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, shadow = com.tringtring.alarm.info.TextShadow),
                         textAlign = TextAlign.Center,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -148,7 +148,7 @@ fun RingingScreen(
                             if (profile.maxSnoozes == 0) "Snoozen staat uit voor deze wekker" else "Geen snoozes meer over",
                             color = Color.White.copy(alpha = 0.8f),
                             fontSize = 14.sp,
-                            style = TextStyle(shadow = com.tringtring.alarm.info.TextShadow),
+                            style = TextStyle(fontFamily = com.tringtring.alarm.ui.theme.AppFonts.Body, shadow = com.tringtring.alarm.info.TextShadow),
                         )
                     }
                     Spacer(Modifier.height(14.dp))
