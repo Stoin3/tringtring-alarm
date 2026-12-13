@@ -1,4 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="tt_background">#FF14122B</color>
+    <!-- Vensterachtergrond (nachtblauw), gelijk aan de Compose-achtergrond in het donkere thema. -->
+    <color name="tt_background">#FF0F0D24</color>
+    <!-- Achtergrondlaag van het adaptieve app-icoon. -->
     <color name="tt_icon_background">#FF1E1B4B</color>
+    <color name="ui_sunrise">#FFFFB067</color>
 </resources>
