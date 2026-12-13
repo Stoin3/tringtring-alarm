@@ -194,4 +194,6 @@ data class GlobalSettings(
     val weatherLocation: WeatherLocation? = null,
     val sleep: SleepSettings = SleepSettings(),
     val onboardingDone: Boolean = false,
+    /** Gekozen app-thema (id uit ui/theme/AppThemes). */
+    val themeId: String = "nacht",
 )
