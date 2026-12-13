@@ -31,7 +31,9 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             val ks = rootProject.file("release/tringtring-release.keystore")
             signingConfig = if (ks.exists()) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
         }
