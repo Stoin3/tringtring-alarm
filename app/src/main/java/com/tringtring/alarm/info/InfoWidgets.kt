@@ -1,17 +1,13 @@
 package com.tringtring.alarm.info
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -36,18 +33,20 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tringtring.alarm.appContainer
 import com.tringtring.alarm.data.InfoWidget
 import com.tringtring.alarm.sleep.SleepSummary
 import com.tringtring.alarm.sleep.SleepTracker
+import com.tringtring.alarm.ui.theme.AppFonts
 import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.LocalDate
@@ -62,35 +61,23 @@ private val TimeFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Du
 private val DateFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("EEEE d MMMM", Dutch)
 
 /** Zachte schaduw zodat witte tekst leesbaar blijft op elke achtergrond. */
-internal val TextShadow = Shadow(Color(0x66000000), Offset(0f, 2f), 8f)
-private val Soft = Color.White.copy(alpha = 0.72f)
+internal val TextShadow = Shadow(Color(0x80000000), Offset(0f, 2f), 10f)
+private val Soft = Color.White.copy(alpha = 0.74f)
 
 /** "zaterdag 13 december" */
 fun dutchDate(date: LocalDate = LocalDate.now()): String = date.format(DateFmt)
 
 /**
- * De info-blokken die de gebruiker koos, in die volgorde. CLOCK en DATE zijn grote tekst,
- * de overige blokken zijn glazen kaarten. Elk blok haalt zijn eigen gegevens op.
+ * Hoe compact het wekkerscherm getekend wordt. Het scherm probeert [Roomy] eerst en zakt automatisch
+ * naar een compactere stand zolang de inhoud niet in de beschikbare hoogte past.
  */
-@Composable
-fun InfoWidgetsColumn(widgets: List<InfoWidget>, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        widgets.distinct().forEach { w ->
-            when (w) {
-                InfoWidget.CLOCK -> BigClock()
-                InfoWidget.DATE -> DateLine()
-                InfoWidget.WEATHER -> WeatherCard()
-                InfoWidget.AGENDA -> AgendaCard()
-                InfoWidget.HOROSCOPE -> HoroscopeCard()
-                InfoWidget.SLEEP -> SleepCard()
-            }
-        }
-    }
-}
+enum class InfoDensity { Roomy, Compact, Tight, Minimal }
+
+/** De info-blokken die in het gedeelde paneel komen (klok en datum staan erboven). */
+fun panelWidgets(widgets: List<InfoWidget>): List<InfoWidget> =
+    widgets.distinct().filter { it != InfoWidget.CLOCK && it != InfoWidget.DATE }
+
+// ------------------------------------------------------------------ klok en datum
 
 /** Huidige tijd, elke seconde bijgewerkt. */
 @Composable
@@ -105,20 +92,45 @@ fun rememberNow(): LocalDateTime {
     return now
 }
 
+@Immutable
+data class ClockTexts(val time: String, val date: String)
+
+/** Tijd ("06:30") en datum als tekst; verandert (en hertekent) alleen als de tekst echt verandert. */
 @Composable
-fun BigClock(modifier: Modifier = Modifier) {
-    val now = rememberNow()
-    val text = now.format(TimeFmt)
+fun rememberClockTexts(): ClockTexts {
+    fun current(): ClockTexts {
+        val now = LocalDateTime.now()
+        return ClockTexts(now.format(TimeFmt), dutchDate(now.toLocalDate()))
+    }
+    var texts by remember { mutableStateOf(current()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            texts = current()
+            delay(1_000L - System.currentTimeMillis() % 1_000L)
+        }
+    }
+    return texts
+}
+
+@Composable
+fun ClockText(time: String, density: InfoDensity, modifier: Modifier = Modifier) {
+    val size = when (density) {
+        InfoDensity.Roomy -> 92.sp
+        InfoDensity.Compact -> 80.sp
+        InfoDensity.Tight -> 68.sp
+        InfoDensity.Minimal -> 56.sp
+    }
     Text(
-        text = text,
+        text = time,
         modifier = modifier,
         color = Color.White,
+        maxLines = 1,
         style = TextStyle(
-            fontFamily = com.tringtring.alarm.ui.theme.AppFonts.Display,
-            fontSize = 96.sp,
-            lineHeight = 100.sp,
+            fontFamily = AppFonts.Display,
+            fontSize = size,
+            lineHeight = size * 1.04f,
             fontWeight = FontWeight.Light,
-            letterSpacing = (-2).sp,
+            letterSpacing = (-1).sp,
             shadow = TextShadow,
             textAlign = TextAlign.Center,
         ),
@@ -126,119 +138,294 @@ fun BigClock(modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun DateLine(modifier: Modifier = Modifier) {
-    val now = rememberNow()
+fun DateText(date: String, density: InfoDensity, modifier: Modifier = Modifier) {
+    val size = when (density) {
+        InfoDensity.Roomy -> 21.sp
+        InfoDensity.Compact -> 19.sp
+        InfoDensity.Tight -> 17.sp
+        InfoDensity.Minimal -> 16.sp
+    }
     Text(
-        text = dutchDate(now.toLocalDate()),
+        text = date,
         modifier = modifier,
-        color = Color.White.copy(alpha = 0.92f),
-        style = TextStyle(fontFamily = com.tringtring.alarm.ui.theme.AppFonts.Body, fontSize = 22.sp, fontWeight = FontWeight.Medium, shadow = TextShadow, textAlign = TextAlign.Center),
+        color = Color.White.copy(alpha = 0.94f),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        style = TextStyle(fontFamily = AppFonts.Body, fontSize = size, fontWeight = FontWeight.SemiBold, shadow = TextShadow, textAlign = TextAlign.Center),
     )
 }
 
-/** Glasachtige kaart: doorschijnend wit met een lichte rand. */
+// ------------------------------------------------------------------ gegevens
+
+/** Alle gegevens voor het paneel, één keer opgehaald (null = nog aan het laden). */
+@Immutable
+data class InfoData(
+    val weather: WeatherState = WeatherState.Loading,
+    val agenda: Result<AgendaDay?>? = null,
+    val sleep: Result<SleepSummary?>? = null,
+    val sign: ZodiacSign? = null,
+    val horoscope: DailyHoroscope? = null,
+)
+
+/** Haalt alleen de gegevens op van de gekozen blokken. */
 @Composable
-fun GlassCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    val shape = RoundedCornerShape(24.dp)
+fun rememberInfoData(widgets: List<InfoWidget>): InfoData {
+    val context = LocalContext.current
+    val settings by context.appContainer.settings.settings.collectAsState()
+    val wantWeather = InfoWidget.WEATHER in widgets
+    val wantAgenda = InfoWidget.AGENDA in widgets
+    val wantSleep = InfoWidget.SLEEP in widgets
+    val wantHoroscope = InfoWidget.HOROSCOPE in widgets
+
+    val weather by produceState<WeatherState>(WeatherState.Loading, settings.weatherLocation, wantWeather) {
+        if (wantWeather) value = WeatherClient.load(context)
+    }
+    val agenda by produceState<Result<AgendaDay?>?>(null, wantAgenda) {
+        if (wantAgenda) value = runCatching { AgendaReader.today(context) }
+    }
+    val sleep by produceState<Result<SleepSummary?>?>(null, wantSleep) {
+        if (wantSleep) value = runCatching { SleepTracker.lastNight(context) }
+    }
+    val sign = remember(settings.birthDate, wantHoroscope) {
+        if (wantHoroscope) Horoscope.signFor(settings.birthDate) else null
+    }
+    val today = LocalDate.now()
+    val horoscope = remember(sign, today) { sign?.let { Horoscope.daily(it, today) } }
+    return InfoData(weather, agenda, sleep, sign, horoscope)
+}
+
+// ------------------------------------------------------------------ paneel
+
+private class Metrics(
+    val padH: Dp,
+    val padV: Dp,
+    val glyph: Dp,
+    val main: TextUnit,
+    val sub: TextUnit,
+)
+
+private fun metrics(d: InfoDensity) = when (d) {
+    InfoDensity.Roomy -> Metrics(16.dp, 11.dp, 36.dp, 16.sp, 13.sp)
+    InfoDensity.Compact -> Metrics(16.dp, 9.dp, 30.dp, 15.sp, 12.5.sp)
+    InfoDensity.Tight -> Metrics(14.dp, 8.dp, 28.dp, 15.sp, 12.5.sp)
+    InfoDensity.Minimal -> Metrics(14.dp, 6.dp, 26.dp, 14.sp, 12.sp)
+}
+
+private sealed interface Block {
+    data class Wide(val widget: InfoWidget) : Block
+    data class Pair(val left: InfoWidget, val right: InfoWidget) : Block
+}
+
+/**
+ * Eén rustig, doorschijnend donker paneel met compacte regels per blok. Bij veel blokken (3 of meer)
+ * en een compacte stand worden korte blokken (weer, slaap, en in de kleinste stand de horoscoop)
+ * naast elkaar in twee kolommen gezet.
+ *
+ * @param live false tijdens het meten: dan zonder animaties.
+ */
+@Composable
+fun InfoPanel(
+    widgets: List<InfoWidget>,
+    data: InfoData,
+    density: InfoDensity,
+    live: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val items = panelWidgets(widgets)
+    if (items.isEmpty()) return
+    val blocks = remember(items, density) { layoutBlocks(items, density) }
+    val m = metrics(density)
+    val shape = RoundedCornerShape(if (density == InfoDensity.Roomy) 24.dp else 20.dp)
     Column(
-        modifier = modifier
+        modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.20f), Color.White.copy(alpha = 0.09f))))
-            .background(Color(0x1A0B0820))
-            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), Color.White.copy(alpha = 0.08f))), shape)
-            .padding(horizontal = 18.dp, vertical = 14.dp),
-        content = content,
+            .background(Color(0x5C0A0818))
+            .border(1.dp, Color.White.copy(alpha = 0.14f), shape),
+    ) {
+        blocks.forEachIndexed { i, block ->
+            if (i > 0) HorizontalLine(m.padH)
+            when (block) {
+                is Block.Wide -> Box(Modifier.fillMaxWidth().padding(horizontal = m.padH, vertical = m.padV)) {
+                    WidgetContent(block.widget, data, density, chip = false, live = live)
+                }
+                is Block.Pair -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f).padding(start = m.padH, end = 10.dp, top = m.padV, bottom = m.padV)) {
+                        WidgetContent(block.left, data, density, chip = true, live = live)
+                    }
+                    Box(Modifier.width(1.dp).height(m.glyph).background(Color.White.copy(alpha = 0.12f)))
+                    Box(Modifier.weight(1f).padding(start = 12.dp, end = m.padH, top = m.padV, bottom = m.padV)) {
+                        WidgetContent(block.right, data, density, chip = true, live = live)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun layoutBlocks(items: List<InfoWidget>, density: InfoDensity): List<Block> {
+    val grid = items.size >= 3 && density != InfoDensity.Roomy
+    if (!grid) return items.map { Block.Wide(it) }
+    fun isShort(w: InfoWidget) = w == InfoWidget.WEATHER || w == InfoWidget.SLEEP ||
+        (w == InfoWidget.HOROSCOPE && density == InfoDensity.Minimal)
+    val shorts = items.filter(::isShort)
+    val result = mutableListOf<Block>()
+    var pairedUpTo = 0 // aantal korte blokken dat al geplaatst is
+    for (w in items) {
+        if (!isShort(w)) {
+            result += Block.Wide(w)
+            continue
+        }
+        val idx = shorts.indexOf(w)
+        if (idx < pairedUpTo) continue
+        if (idx + 1 < shorts.size) {
+            result += Block.Pair(w, shorts[idx + 1])
+            pairedUpTo = idx + 2
+        } else {
+            result += Block.Wide(w)
+            pairedUpTo = idx + 1
+        }
+    }
+    return result
+}
+
+@Composable
+private fun HorizontalLine(pad: Dp) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = pad)
+            .height(1.dp)
+            .background(Color.White.copy(alpha = 0.10f))
     )
 }
 
 @Composable
-private fun CardTitle(title: String, trailing: String? = null) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            title.uppercase(Dutch),
-            color = Soft,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 1.6.sp,
-            modifier = Modifier.weight(1f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (trailing != null) {
-            Text(trailing, color = Soft, fontSize = 12.sp, maxLines = 1)
-        }
+private fun WidgetContent(w: InfoWidget, data: InfoData, density: InfoDensity, chip: Boolean, live: Boolean) {
+    when (w) {
+        InfoWidget.WEATHER -> WeatherRow(data.weather, density, chip, live)
+        InfoWidget.AGENDA -> AgendaRow(data.agenda, density)
+        InfoWidget.HOROSCOPE -> HoroscopeRow(data.sign, data.horoscope, density, chip)
+        InfoWidget.SLEEP -> SleepRow(data.sleep, density, chip, live)
+        InfoWidget.CLOCK, InfoWidget.DATE -> Unit
     }
-    Spacer(Modifier.height(8.dp))
 }
 
+// ------------------------------------------------------------------ bouwstenen
+
+private fun body(size: TextUnit, weight: FontWeight = FontWeight.Normal) =
+    TextStyle(fontFamily = AppFonts.Body, fontSize = size, fontWeight = weight, lineHeight = size * 1.3f)
+
+private fun display(size: TextUnit, weight: FontWeight = FontWeight.Medium) =
+    TextStyle(fontFamily = AppFonts.Display, fontSize = size, fontWeight = weight, lineHeight = size * 1.15f)
+
 @Composable
-private fun Hint(text: String) {
-    Text(text, color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp, lineHeight = 20.sp)
+private fun Line(
+    text: String,
+    style: TextStyle,
+    color: Color = Color.White,
+    maxLines: Int = 1,
+    modifier: Modifier = Modifier,
+) {
+    Text(text, modifier = modifier, color = color, style = style, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+}
+
+/** Icoon links, tekst rechts. */
+@Composable
+private fun GlyphRow(
+    glyphSize: Dp,
+    glyph: @Composable () -> Unit,
+    verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
+    content: @Composable RowScope.() -> Unit,
+) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = verticalAlignment) {
+        Box(Modifier.size(glyphSize), contentAlignment = Alignment.Center) { glyph() }
+        Spacer(Modifier.width(12.dp))
+        content()
+    }
+}
+
+/** Melding in plaats van gegevens (laden, geen toestemming, ...). */
+@Composable
+private fun RowScope.Message(text: String, m: Metrics, chip: Boolean) {
+    Line(text, body(m.sub), Soft, maxLines = if (chip) 2 else 1, modifier = Modifier.weight(1f))
 }
 
 // ------------------------------------------------------------------ weer
 
 @Composable
-fun WeatherCard(modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    val settings by context.appContainer.settings.settings.collectAsState()
-    val state by produceState<WeatherState>(WeatherState.Loading, settings.weatherLocation) {
-        value = WeatherClient.load(context)
-    }
-    GlassCard(modifier) {
-        AnimatedContent(state, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "weer") { s ->
-            when (s) {
-                WeatherState.Loading -> Column {
-                    CardTitle("Weer")
-                    Hint("Weer ophalen...")
+private fun WeatherRow(state: WeatherState, density: InfoDensity, chip: Boolean, live: Boolean) {
+    val m = metrics(density)
+    val glyphSize = if (density == InfoDensity.Roomy && !chip) 42.dp else m.glyph
+    val ready = state as? WeatherState.Ready
+    GlyphRow(glyphSize, glyph = {
+        when {
+            ready == null -> CloudDot(Modifier.size(glyphSize * 0.55f))
+            live -> WeatherGlyph(ready.weather.kind, ready.weather.isDay, Modifier.size(glyphSize))
+            else -> Spacer(Modifier.size(glyphSize))
+        }
+    }) {
+        when (state) {
+            WeatherState.Loading -> Message("Weer ophalen...", m, chip)
+            WeatherState.NeedsLocation -> Message("Stel een locatie in voor het weer", m, chip)
+            is WeatherState.Failed -> Message(state.message, m, chip)
+            is WeatherState.Ready -> {
+                val w = state.weather
+                val temp = "${w.temperature.roundToInt()}°"
+                val range = if (w.maxTemp != null && w.minTemp != null) "${w.maxTemp.roundToInt()}° / ${w.minTemp.roundToInt()}°" else null
+                val rain = w.precipitationProbability
+                when {
+                    chip -> Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Line(temp, display(m.main * 1.25f))
+                            Spacer(Modifier.width(6.dp))
+                            Line(w.description, body(m.sub, FontWeight.SemiBold), Color.White.copy(alpha = 0.92f))
+                        }
+                        val sub = listOfNotNull(range, rain?.let { "$it% regen" }).joinToString("  ·  ")
+                        if (sub.isNotEmpty()) Line(sub, body(m.sub), Soft)
+                    }
+                    density == InfoDensity.Roomy -> {
+                        Column(Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Line(temp, display(28.sp))
+                                Spacer(Modifier.width(8.dp))
+                                Line(w.description, body(m.main, FontWeight.SemiBold))
+                            }
+                            val place = w.locationName.substringBefore(",")
+                            val updated = if (state.stale) " · bijgewerkt " + Instant.ofEpochMilli(w.fetchedAtMillis).atZone(ZoneId.systemDefault()).format(TimeFmt) else ""
+                            Line(place + updated, body(m.sub), Soft)
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Column(horizontalAlignment = Alignment.End) {
+                            range?.let { Line(it, display(m.main)) }
+                            rain?.let { RainLine(it, m.sub) }
+                        }
+                    }
+                    else -> {
+                        Line(temp, display(m.main * 1.35f))
+                        Spacer(Modifier.width(8.dp))
+                        Line(w.description, body(m.main, FontWeight.SemiBold), modifier = Modifier.weight(1f))
+                        range?.let {
+                            Spacer(Modifier.width(8.dp))
+                            Line(it, body(m.sub, FontWeight.SemiBold))
+                        }
+                        rain?.let {
+                            Spacer(Modifier.width(10.dp))
+                            RainLine(it, m.sub)
+                        }
+                    }
                 }
-                WeatherState.NeedsLocation -> Column {
-                    CardTitle("Weer")
-                    Hint("Stel een locatie in")
-                }
-                is WeatherState.Failed -> Column {
-                    CardTitle("Weer")
-                    Hint(s.message)
-                }
-                is WeatherState.Ready -> WeatherContent(s.weather, s.stale)
             }
         }
     }
 }
 
 @Composable
-private fun WeatherContent(w: WeatherNow, stale: Boolean) {
-    Column {
-        val updated = if (stale) "bijgewerkt " + Instant.ofEpochMilli(w.fetchedAtMillis).atZone(ZoneId.systemDefault()).format(TimeFmt) else null
-        CardTitle("Weer · " + w.locationName.substringBefore(","), updated)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            WeatherGlyph(w.kind, w.isDay, Modifier.size(64.dp))
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "${w.temperature.roundToInt()}°",
-                    color = Color.White,
-                    fontSize = 40.sp,
-                    lineHeight = 42.sp,
-                    fontWeight = FontWeight.Light,
-                )
-                Text(w.description, color = Color.White.copy(alpha = 0.9f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                if (w.maxTemp != null && w.minTemp != null) {
-                    Text("${w.maxTemp.roundToInt()}° / ${w.minTemp.roundToInt()}°", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-                }
-                w.precipitationProbability?.let { p ->
-                    Spacer(Modifier.height(4.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        RainDot(Modifier.size(10.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text("$p% kans op regen", color = Soft, fontSize = 13.sp)
-                    }
-                }
-            }
-        }
+private fun RainLine(percent: Int, size: TextUnit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        RainDot(Modifier.size(9.dp))
+        Spacer(Modifier.width(4.dp))
+        Line("$percent%", body(size, FontWeight.SemiBold), Soft)
     }
 }
 
@@ -258,38 +445,46 @@ private fun RainDot(modifier: Modifier) {
     }
 }
 
+/** Neutraal bolletje zolang er (nog) geen weer is. */
+@Composable
+private fun CloudDot(modifier: Modifier) {
+    Box(modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.22f)))
+}
+
 // ------------------------------------------------------------------ agenda
 
 @Composable
-fun AgendaCard(modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    val day by produceState<Result<AgendaDay?>?>(null) {
-        value = runCatching { AgendaReader.today(context) }
-    }
-    GlassCard(modifier) {
-        val today = LocalDate.now()
-        Row(verticalAlignment = Alignment.Top) {
-            CalendarGlyph(Modifier.size(28.dp).padding(top = 1.dp), today.dayOfMonth)
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                CardTitle("Agenda vandaag")
-                val result = day
-                when {
-                    result == null -> Hint("Afspraken laden...")
-                    result.isFailure -> Hint("Agenda kon niet worden gelezen")
-                    result.getOrNull() == null -> Hint("Geef agenda-toegang in Instellingen om je afspraken te zien")
-                    else -> {
-                        val d = result.getOrNull()!!
-                        if (d.events.isEmpty()) {
-                            Hint("Geen afspraken meer vandaag. Geniet ervan!")
-                        } else {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                d.events.forEach { AgendaRow(it) }
-                                if (d.more > 0) {
-                                    Text("+ ${d.more} meer", color = Soft, fontSize = 13.sp)
-                                }
-                            }
-                        }
+private fun AgendaRow(result: Result<AgendaDay?>?, density: InfoDensity) {
+    val m = metrics(density)
+    val glyphSize = (m.glyph * 0.8f)
+    val day = result?.getOrNull()
+    val hasEvents = day != null && day.events.isNotEmpty()
+    GlyphRow(
+        glyphSize,
+        glyph = { CalendarGlyph(Modifier.size(glyphSize), LocalDate.now().dayOfMonth) },
+        verticalAlignment = if (hasEvents) Alignment.Top else Alignment.CenterVertically,
+    ) {
+        when {
+            result == null -> Message("Afspraken laden...", m, chip = false)
+            result.isFailure -> Message("Agenda kon niet worden gelezen", m, chip = false)
+            day == null -> Message("Geef agenda-toegang om je afspraken te zien", m, chip = false)
+            day.events.isEmpty() -> Message("Geen afspraken meer vandaag", m, chip = false)
+            else -> {
+                val max = when (density) {
+                    InfoDensity.Roomy, InfoDensity.Compact -> 3
+                    InfoDensity.Tight -> 2
+                    InfoDensity.Minimal -> 1
+                }
+                val shown = day.events.take(max)
+                val more = day.more + (day.events.size - shown.size)
+                val moreInline = density == InfoDensity.Tight || density == InfoDensity.Minimal
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    shown.forEachIndexed { i, e ->
+                        val trailing = if (moreInline && more > 0 && i == shown.lastIndex) "+$more meer" else null
+                        EventLine(e, m, trailing)
+                    }
+                    if (!moreInline && more > 0) {
+                        Line("+ $more meer", body(m.sub), Soft, modifier = Modifier.padding(start = 14.dp))
                     }
                 }
             }
@@ -298,116 +493,112 @@ fun AgendaCard(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun AgendaRow(e: AgendaEvent) {
-    val zone = ZoneId.systemDefault()
-    val time = if (e.allDay) "Hele dag" else Instant.ofEpochMilli(e.beginMillis).atZone(zone).format(TimeFmt)
+private fun EventLine(e: AgendaEvent, m: Metrics, trailing: String?) {
+    val time = if (e.allDay) "Hele dag" else Instant.ofEpochMilli(e.beginMillis).atZone(ZoneId.systemDefault()).format(TimeFmt)
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier
-                .size(8.dp)
+                .size(7.dp)
                 .clip(CircleShape)
                 .background(e.color?.let { Color(it) } ?: Color(0xFFFF7A8A))
         )
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(7.dp))
         Text(
             time,
             color = Color.White,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.width(72.dp),
+            style = body(m.main, FontWeight.Bold),
             maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.width(if (e.allDay) 70.dp else 50.dp),
         )
-        Text(e.title, color = Color.White.copy(alpha = 0.92f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Line(e.title, body(m.main), Color.White.copy(alpha = 0.92f), modifier = Modifier.weight(1f))
+        if (trailing != null) {
+            Spacer(Modifier.width(8.dp))
+            Line(trailing, body(m.sub, FontWeight.SemiBold), Soft)
+        }
     }
 }
 
 // ------------------------------------------------------------------ horoscoop
 
+/** Eerste zin van de horoscoop: kort genoeg voor het wekkerscherm. */
+private fun firstSentence(text: String): String {
+    val end = Regex("[.!?](\\s|$)").find(text)?.range?.first ?: return text.trim()
+    return text.substring(0, end + 1).trim()
+}
+
 @Composable
-fun HoroscopeCard(modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    val settings by context.appContainer.settings.settings.collectAsState()
-    val sign = remember(settings.birthDate) { Horoscope.signFor(settings.birthDate) }
-    GlassCard(modifier) {
+private fun HoroscopeRow(sign: ZodiacSign?, h: DailyHoroscope?, density: InfoDensity, chip: Boolean) {
+    val m = metrics(density)
+    val glyphSize = m.glyph
+    GlyphRow(glyphSize, glyph = {
         if (sign == null) {
-            CardTitle("Horoscoop")
-            Hint("Stel je geboortedatum in bij Instellingen")
-            return@GlassCard
-        }
-        val today = LocalDate.now()
-        val h = remember(sign, today) { Horoscope.daily(sign, today) }
-        Row(verticalAlignment = Alignment.CenterVertically) {
+            CloudDot(Modifier.size(glyphSize * 0.55f))
+        } else {
             Box(
                 Modifier
-                    .size(48.dp)
+                    .size(glyphSize)
                     .clip(CircleShape)
                     .background(Brush.linearGradient(listOf(Color(sign.element.colorTop), Color(sign.element.colorBottom)))),
                 contentAlignment = Alignment.Center,
             ) {
-                ZodiacGlyph(sign, Modifier.size(28.dp))
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(sign.dutchName, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                Text("${sign.rangeText} · ${sign.element.label}", color = Soft, fontSize = 13.sp)
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("${h.luckyNumber}", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Text("geluksgetal", color = Soft, fontSize = 11.sp)
+                ZodiacGlyph(sign, Modifier.size(glyphSize * 0.6f))
             }
         }
-        Spacer(Modifier.height(10.dp))
-        Text(h.text, color = Color.White.copy(alpha = 0.93f), fontSize = 15.sp, lineHeight = 21.sp)
+    }) {
+        if (sign == null || h == null) {
+            Message("Stel je geboortedatum in voor je horoscoop", m, chip)
+            return@GlyphRow
+        }
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Line(sign.dutchName, body(m.main, FontWeight.Bold))
+                if (!chip && density != InfoDensity.Minimal) {
+                    Line("  ·  geluksgetal ${h.luckyNumber}", body(m.sub), Soft)
+                }
+            }
+            val lines = when {
+                chip -> 1
+                density == InfoDensity.Roomy || density == InfoDensity.Compact -> 2
+                else -> 1
+            }
+            Line(firstSentence(h.text), body(m.sub * 1.08f), Color.White.copy(alpha = 0.88f), maxLines = lines)
+        }
     }
 }
 
 // ------------------------------------------------------------------ slaap
 
-/** "Je sliep 7 u 12 min (23:41 - 06:53)" */
-fun sleepText(s: SleepSummary): String {
-    val zone = ZoneId.systemDefault()
-    val mins = s.durationMinutes.coerceAtLeast(0)
-    val from = Instant.ofEpochMilli(s.sleepStartMillis).atZone(zone).format(TimeFmt)
-    val to = Instant.ofEpochMilli(s.wakeMillis).atZone(zone).format(TimeFmt)
-    return "Je sliep ${mins / 60} u ${mins % 60} min ($from - $to)"
+private fun durationText(minutes: Long): String {
+    val mins = minutes.coerceAtLeast(0)
+    return "${mins / 60} u ${mins % 60} min"
 }
 
 @Composable
-fun SleepCard(modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    val summary by produceState<Result<SleepSummary?>?>(null) {
-        value = runCatching { SleepTracker.lastNight(context) }
-    }
-    GlassCard(modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            SleepGlyph(Modifier.size(44.dp))
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                CardTitle("Slaap afgelopen nacht")
-                val s = summary?.getOrNull()
-                when {
-                    summary == null -> Hint("Slaapgegevens laden...")
-                    s == null -> Hint("Nog geen slaapgegevens van afgelopen nacht")
-                    else -> {
-                        Text(sleepText(s), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-                        Spacer(Modifier.height(8.dp))
-                        SleepBar(s.durationMinutes / (8f * 60f))
-                    }
+private fun SleepRow(result: Result<SleepSummary?>?, density: InfoDensity, chip: Boolean, live: Boolean) {
+    val m = metrics(density)
+    val glyphSize = m.glyph
+    val s = result?.getOrNull()
+    GlyphRow(glyphSize, glyph = {
+        if (live) SleepGlyph(Modifier.size(glyphSize)) else Spacer(Modifier.size(glyphSize))
+    }) {
+        when {
+            result == null -> Message("Slaap laden...", m, chip)
+            s == null -> Message("Nog geen slaapgegevens van vannacht", m, chip)
+            chip -> Column(Modifier.weight(1f)) {
+                Line(durationText(s.durationMinutes), display(m.main * 1.15f))
+                Line("geslapen", body(m.sub), Soft)
+            }
+            else -> {
+                Line("${durationText(s.durationMinutes)} geslapen", body(m.main, FontWeight.SemiBold), modifier = Modifier.weight(1f))
+                if (density != InfoDensity.Minimal) {
+                    val zone = ZoneId.systemDefault()
+                    val from = Instant.ofEpochMilli(s.sleepStartMillis).atZone(zone).format(TimeFmt)
+                    val to = Instant.ofEpochMilli(s.wakeMillis).atZone(zone).format(TimeFmt)
+                    Spacer(Modifier.width(8.dp))
+                    Line("$from - $to", body(m.sub), Soft)
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun SleepBar(fraction: Float) {
-    Canvas(Modifier.fillMaxWidth().height(6.dp)) {
-        val y = size.height / 2
-        drawLine(Color.White.copy(alpha = 0.18f), Offset(y, y), Offset(size.width - y, y), size.height, StrokeCap.Round)
-        val f = fraction.coerceIn(0.03f, 1f)
-        drawLine(
-            Brush.horizontalGradient(listOf(Color(0xFF8B7CFF), Color(0xFF66E0FF))),
-            Offset(y, y), Offset(y + (size.width - 2 * y) * f, y), size.height, StrokeCap.Round,
-        )
     }
 }

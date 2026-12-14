@@ -25,8 +25,17 @@ object Notifications {
 
     /** Afgaande wekker (hoog, geen kanaalgeluid: de service speelt zelf). */
     const val CHANNEL_ALARM = "alarm"
-    /** 'Ben je wakker?' (hoog). */
-    const val CHANNEL_WAKE_CHECK = "wake_check"
+    /**
+     * 'Ben je wakker?' (hoog, volledig stil: geen geluid en geen trilling). Nieuw id omdat
+     * kanaalinstellingen na het aanmaken niet meer te wijzigen zijn; het oude kanaal wordt verwijderd.
+     */
+    const val CHANNEL_WAKE_CHECK = "wake_check_silent"
+    private const val OLD_CHANNEL_WAKE_CHECK = "wake_check"
+    /**
+     * Lopende wekker of wakker-check terwijl het bijbehorende scherm al open is (laag, stil, geen
+     * full-screen intent), zodat er geen heads-up over het wekkerscherm hangt.
+     */
+    const val CHANNEL_ONGOING = "alarm_ongoing"
     /** Gesnoozed en andere statusmeldingen (laag). */
     const val CHANNEL_STATUS = "status"
     /** Voor de lampen-fade van Home Assistant (laag). */
@@ -62,6 +71,8 @@ object Notifications {
             description = context.getString(R.string.alarm_channel_wake_check_desc)
             setSound(null, null)
             enableVibration(false)
+            vibrationPattern = null
+            enableLights(false)
             setBypassDnd(true)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             setShowBadge(false)
@@ -79,26 +90,40 @@ object Notifications {
             description = context.getString(R.string.alarm_channel_lights_desc)
             setShowBadge(false)
         }
-        nm.createNotificationChannels(listOf(alarm, wakeCheck, status, lights))
+        val ongoing = NotificationChannel(
+            CHANNEL_ONGOING, "Wekker op het scherm", NotificationManager.IMPORTANCE_LOW,
+        ).apply {
+            description = "Stille melding terwijl het wekkerscherm of de wakker-check al open is"
+            setSound(null, null)
+            enableVibration(false)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            setShowBadge(false)
+        }
+        runCatching { nm.deleteNotificationChannel(OLD_CHANNEL_WAKE_CHECK) }
+        nm.createNotificationChannels(listOf(alarm, wakeCheck, ongoing, status, lights))
     }
 
     // --- Afgaande wekker ---
 
-    internal fun ringing(context: Context, session: RingingSession): Notification {
+    /**
+     * @param screenVisible true als het wekkerscherm al zichtbaar is: dan een stille, lage versie
+     * zonder full-screen intent (geen heads-up over het scherm heen). Zelfde notificatie-id.
+     */
+    internal fun ringing(context: Context, session: RingingSession, screenVisible: Boolean = false): Notification {
         val alarm = session.alarm
         val ui = PendingIntent.getActivity(
             context, AlarmScheduler.requestCode(alarm.id, 11),
             AlarmRingingActivity.intent(context, alarm.id),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val builder = NotificationCompat.Builder(context, CHANNEL_ALARM)
+        val builder = NotificationCompat.Builder(context, if (screenVisible) CHANNEL_ONGOING else CHANNEL_ALARM)
             .setSmallIcon(SMALL_ICON)
             .setContentTitle(title(context, alarm))
             .setContentText(
                 context.getString(if (session.isWakeCheckRetry) R.string.alarm_ringing_retry_text else R.string.alarm_ringing_text),
             )
             .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setPriority(if (screenVisible) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setAutoCancel(false)
@@ -106,8 +131,8 @@ object Notifications {
             .setWhen(session.startedAtMillis)
             .setShowWhen(true)
             .setContentIntent(ui)
-            .setFullScreenIntent(ui, true)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+        if (!screenVisible) builder.setFullScreenIntent(ui, true)
         if (session.canSnooze) {
             builder.addAction(R.drawable.alarm_ic_snooze, context.getString(R.string.alarm_action_snooze),
                 actionIntent(context, AlarmReceiver.ACTION_SNOOZE, alarm.id))
@@ -119,7 +144,7 @@ object Notifications {
 
     /** Noodpad als de foreground service niet gestart kon worden: toon in elk geval het wekkerscherm. */
     internal fun showRingingFallback(context: Context, session: RingingSession) {
-        post(context, null, ID_RINGING, ringing(context, session))
+        post(context, null, ID_RINGING, ringing(context, session, AlarmController.ringingScreenVisible))
     }
 
     internal fun cancelRinging(context: Context) = cancel(context, null, ID_RINGING)
@@ -156,32 +181,39 @@ object Notifications {
 
     // --- Wake-up check ---
 
-    internal fun showWakeCheck(context: Context, alarmId: String, deadlineMillis: Long) {
+    /**
+     * Altijd zonder geluid of trilling. Met [screenVisible] (scherm al open) een lage versie zonder
+     * full-screen intent, zodat er geen heads-up over het scherm hangt.
+     */
+    internal fun showWakeCheck(context: Context, alarmId: String, deadlineMillis: Long, screenVisible: Boolean = false) {
         val deadline = Instant.ofEpochMilli(deadlineMillis).atZone(ZoneId.systemDefault())
         val ui = PendingIntent.getActivity(
             context, AlarmScheduler.requestCode(alarmId, 13),
             WakeCheckActivity.intent(context, alarmId),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val n = NotificationCompat.Builder(context, CHANNEL_WAKE_CHECK)
+        val builder = NotificationCompat.Builder(context, if (screenVisible) CHANNEL_ONGOING else CHANNEL_WAKE_CHECK)
             .setSmallIcon(SMALL_ICON)
             .setContentTitle(context.getString(R.string.alarm_wake_check_title))
             .setContentText(context.getString(R.string.alarm_wake_check_text, TIME.format(deadline)))
             .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setPriority(if (screenVisible) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setAutoCancel(false)
+            .setOnlyAlertOnce(true)
+            .setSound(null)
+            .setVibrate(null)
+            .setDefaults(0)
             .setWhen(deadlineMillis)
             .setShowWhen(true)
             .setUsesChronometer(true)
             .setChronometerCountDown(true)
             .setContentIntent(ui)
-            .setFullScreenIntent(ui, true)
-            .addAction(R.drawable.alarm_ic_check, context.getString(R.string.alarm_action_awake),
+            .addAction(R.drawable.alarm_ic_check, "Ik ben wakker",
                 actionIntent(context, AlarmReceiver.ACTION_WAKE_CONFIRM, alarmId))
-            .build()
-        post(context, null, ID_WAKE_CHECK, n)
+        if (!screenVisible) builder.setFullScreenIntent(ui, true)
+        post(context, null, ID_WAKE_CHECK, builder.build())
     }
 
     internal fun cancelWakeCheck(context: Context) = cancel(context, null, ID_WAKE_CHECK)

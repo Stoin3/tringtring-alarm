@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -62,17 +63,17 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-/** Grote, vrolijke snoozeknop met minuten en resterende snoozes. */
+/** Compacte, vrolijke snoozeknop met minuten en resterende snoozes. */
 @Composable
 fun SnoozeButton(minutes: Int, snoozesLeft: Int?, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val shape = RoundedCornerShape(36.dp)
+    val shape = RoundedCornerShape(30.dp)
     val haptics = LocalHapticFeedback.current
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(76.dp)
+            .heightIn(min = 60.dp)
             .scale(if (pressed) 0.97f else 1f)
             .clip(shape)
             .background(Brush.horizontalGradient(listOf(Color(0xFFFFC26B), Color(0xFFFF8A80), Color(0xFFE86AA6))))
@@ -81,13 +82,13 @@ fun SnoozeButton(minutes: Int, snoozesLeft: Int?, onClick: () -> Unit, modifier:
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 onClick()
             }
-            .padding(horizontal = 22.dp),
+            .padding(horizontal = 20.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ZzzGlyph(Modifier.size(40.dp))
-        Spacer(Modifier.width(14.dp))
+        ZzzGlyph(Modifier.size(32.dp))
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text("Snooze", color = Color(0xFF2A1636), fontFamily = com.tringtring.alarm.ui.theme.AppFonts.Display, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            Text("Snooze", color = Color(0xFF2A1636), fontFamily = com.tringtring.alarm.ui.theme.AppFonts.Display, fontSize = 21.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold)
             Text(
                 when (snoozesLeft) {
                     null -> "onbeperkt snoozen"
@@ -95,10 +96,13 @@ fun SnoozeButton(minutes: Int, snoozesLeft: Int?, onClick: () -> Unit, modifier:
                     else -> "nog $snoozesLeft keer"
                 },
                 color = Color(0xCC2A1636),
-                fontSize = 14.sp,
+                fontFamily = com.tringtring.alarm.ui.theme.AppFonts.Body,
+                fontSize = 13.sp,
+                lineHeight = 16.sp,
+                fontWeight = FontWeight.SemiBold,
             )
         }
-        Text("$minutes min", color = Color(0xFF2A1636), fontFamily = com.tringtring.alarm.ui.theme.AppFonts.Display, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+        Text("$minutes min", color = Color(0xFF2A1636), fontFamily = com.tringtring.alarm.ui.theme.AppFonts.Display, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -132,7 +136,7 @@ fun SlideToDismiss(onDismiss: () -> Unit, modifier: Modifier = Modifier, label: 
     val density = LocalDensity.current
     val offset = remember { Animatable(0f) }
     var done by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(40.dp)
+    val shape = RoundedCornerShape(34.dp)
     val t = rememberInfiniteTransition(label = "schuif")
     val shimmer by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1_800, easing = LinearEasing)), label = "shimmer")
     val nudge by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1_400), RepeatMode.Reverse), label = "nudge")
@@ -140,17 +144,18 @@ fun SlideToDismiss(onDismiss: () -> Unit, modifier: Modifier = Modifier, label: 
     BoxWithConstraints(
         modifier
             .fillMaxWidth()
-            .height(72.dp)
+            .height(62.dp)
             .clip(shape)
-            .background(Color.White.copy(alpha = 0.16f))
+            .background(Color(0x4D0A0818))
+            .background(Color.White.copy(alpha = 0.10f))
             .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.5f), Color.White.copy(alpha = 0.1f))), shape)
             .semantics {
                 contentDescription = "Wekker uitzetten: schuif naar rechts"
                 customActions = listOf(CustomAccessibilityAction("Wekker uitzetten") { onDismiss(); true })
             },
     ) {
-        val thumb = 60.dp
-        val pad = 6.dp
+        val thumb = 52.dp
+        val pad = 5.dp
         val maxPx = with(density) { (maxWidth - thumb - pad * 2).toPx() }.coerceAtLeast(1f)
         val progress = (offset.value / maxPx).coerceIn(0f, 1f)
 
@@ -171,7 +176,16 @@ fun SlideToDismiss(onDismiss: () -> Unit, modifier: Modifier = Modifier, label: 
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
-            Text(label, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+            Text(
+                label,
+                color = Color.White,
+                fontFamily = com.tringtring.alarm.ui.theme.AppFonts.Body,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
             Spacer(Modifier.width(8.dp))
             Chevrons(shimmer, Modifier.size(width = 30.dp, height = 16.dp))
         }
@@ -208,7 +222,7 @@ fun SlideToDismiss(onDismiss: () -> Unit, modifier: Modifier = Modifier, label: 
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Text("Uit", color = Color(0xFF3A2A6B), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text("Uit", color = Color(0xFF3A2A6B), fontFamily = com.tringtring.alarm.ui.theme.AppFonts.Display, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -236,8 +250,8 @@ fun InfoPill(text: String, modifier: Modifier = Modifier, color: Color = Color.W
             .clip(RoundedCornerShape(50))
             .background(color)
             .border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(50))
-            .padding(horizontal = 14.dp, vertical = 7.dp)
+            .padding(horizontal = 14.dp, vertical = 6.dp)
     ) {
-        Text(text, color = textColor, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        Text(text, color = textColor, fontFamily = com.tringtring.alarm.ui.theme.AppFonts.Body, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }
 }

@@ -36,6 +36,7 @@ class AlarmRingingActivity : ComponentActivity() {
     private var preview by mutableStateOf(false)
     private var previewSession by mutableStateOf<RingingSession?>(null)
     private var observerJob: Job? = null
+    private var started = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -90,6 +91,26 @@ class AlarmRingingActivity : ComponentActivity() {
         handleIntent(intent)
     }
 
+    override fun onStart() {
+        super.onStart()
+        started = true
+        reportVisibility()
+    }
+
+    override fun onStop() {
+        started = false
+        reportVisibility()
+        super.onStop()
+    }
+
+    /**
+     * Laat de engine weten of het echte wekkerscherm zichtbaar is, zodat de heads-up-notificatie
+     * niet over het scherm heen blijft hangen. Een voorbeeld telt niet mee.
+     */
+    private fun reportVisibility() {
+        AlarmController.setRingingScreenVisible(this, started && !preview)
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) hideSystemBars()
@@ -108,6 +129,7 @@ class AlarmRingingActivity : ComponentActivity() {
             previewSession = null
             observeSession()
         }
+        reportVisibility()
     }
 
     /** Sluit het scherm zodra de wekker gesnoozed of uitgezet is (sessie wordt null). */
