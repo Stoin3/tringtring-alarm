@@ -1,7 +1,6 @@
 package com.tringtring.alarm.ui.ringing
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -19,12 +18,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,16 +38,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -54,20 +54,23 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tringtring.alarm.alarm.WakeCheckSession
+import com.tringtring.alarm.ui.theme.AppFonts
 import kotlinx.coroutines.delay
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 
-private val Ink = Color(0xFF2A1636)
+private val Ink = Color(0xFF1E1030)
+private val Urgent = Color(0xFFC8103F)
 
+/**
+ * 'Ben je wakker?': rustig, licht scherm met één enorme, onmiskenbare 'Wakker!'-knop.
+ * De aftelling staat eronder, duidelijk maar ondergeschikt. Er speelt geen geluid.
+ */
 @Composable
 fun WakeCheckScreen(check: WakeCheckSession?, onAwake: () -> Unit) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
             now = System.currentTimeMillis()
-            delay(100)
+            delay(200)
         }
     }
     val deadline = check?.deadlineMillis ?: (now + 1)
@@ -76,153 +79,130 @@ fun WakeCheckScreen(check: WakeCheckSession?, onAwake: () -> Unit) {
     val remaining = (deadline - now).coerceAtLeast(0L)
     val fraction = (remaining.toFloat() / total).coerceIn(0f, 1f)
     val urgent = remaining < 20_000L
-
-    val t = rememberInfiniteTransition(label = "wakker")
-    val spin by t.animateFloat(0f, 360f, infiniteRepeatable(tween(30_000, easing = LinearEasing)), label = "spin")
-    val hue by t.animateFloat(0f, 1f, infiniteRepeatable(tween(4_000), RepeatMode.Reverse), label = "hue")
-    val pulse by t.animateFloat(1f, 1.06f, infiniteRepeatable(tween(if (urgent) 420 else 900), RepeatMode.Reverse), label = "pulse")
-    val wobble by t.animateFloat(-3f, 3f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "wobble")
-
-    val top = lerp(Color(0xFFFFE66D), Color(0xFFFFB86B), hue)
-    val bottom = lerp(Color(0xFFFF7A90), Color(0xFFFF5FA2), hue)
-    val ringColor by animateColorAsState(if (urgent) Color(0xFFE0144C) else Ink, label = "ring")
+    val accent by animateColorAsState(if (urgent) Urgent else Ink, label = "accent")
 
     Box(
         Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(top, bottom)))
+            .background(Brush.verticalGradient(listOf(Color(0xFFFFF1C4), Color(0xFFFFD6B8))))
     ) {
-        // draaiende zonnestralen
-        Canvas(Modifier.fillMaxSize()) {
-            val c = Offset(size.width / 2, size.height * 0.56f)
-            val len = size.height
-            rotate(spin, c) {
-                for (i in 0 until 16) {
-                    val a1 = (i * 22.5f) * PI.toFloat() / 180f
-                    val a2 = a1 + 0.13f
-                    val p = Path().apply {
-                        moveTo(c.x, c.y)
-                        lineTo(c.x + cos(a1) * len, c.y + sin(a1) * len)
-                        lineTo(c.x + cos(a2) * len, c.y + sin(a2) * len)
-                        close()
-                    }
-                    drawPath(p, Color.White.copy(alpha = 0.16f))
-                }
-            }
-            // confetti-stipjes
-            for (i in 0 until 26) {
-                val ang = i * 2.4f + spin * PI.toFloat() / 180f * (if (i % 2 == 0) 1f else -1f)
-                val r = size.minDimension * (0.36f + (i % 5) * 0.07f)
-                drawCircle(
-                    listOf(Color(0xFFFFFFFF), Color(0xFF8B7CFF), Color(0xFF2EC4B6), Ink)[i % 4].copy(alpha = 0.5f),
-                    radius = 3f + (i % 3) * 2f,
-                    center = Offset(c.x + cos(ang) * r, c.y + sin(ang) * r * 1.2f),
-                )
-            }
-        }
-
         Column(
             Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 24.dp, vertical = 28.dp),
+                .padding(horizontal = 20.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.Center,
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                SleepyFace(Modifier.size(96.dp), wobble)
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    "Ben je echt wakker?",
-                    color = Ink,
-                    fontFamily = com.tringtring.alarm.ui.theme.AppFonts.Display, fontSize = 38.sp,
-                    lineHeight = 42.sp,
-                    fontWeight = FontWeight.Black,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "Druk op de knop voordat de tijd om is, anders gaat de wekker opnieuw af.",
-                    color = Ink.copy(alpha = 0.8f),
-                    fontSize = 17.sp,
-                    lineHeight = 23.sp,
-                    textAlign = TextAlign.Center,
-                )
-            }
+            Text(
+                "Ben je wakker?",
+                color = Ink,
+                fontFamily = AppFonts.Display,
+                fontSize = 34.sp,
+                lineHeight = 38.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(28.dp))
 
-            AwakeButton(fraction, ringColor, pulse, onAwake)
+            AwakeButton(onAwake)
 
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                val secs = (remaining + 999) / 1000
-                Text(
-                    "%d:%02d".format(secs / 60, secs % 60),
-                    color = ringColor,
-                    fontFamily = com.tringtring.alarm.ui.theme.AppFonts.Display, fontSize = 56.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.semantics { contentDescription = "Nog $secs seconden" },
-                )
-                Text(
-                    if (remaining == 0L) "Tijd is om..." else "tot de wekker opnieuw afgaat",
-                    color = Ink.copy(alpha = 0.75f),
-                    fontSize = 16.sp,
-                )
-            }
+            Spacer(Modifier.height(28.dp))
+            val secs = (remaining + 999) / 1000
+            Text(
+                if (remaining == 0L) "Tijd is om" else "Nog %d:%02d".format(secs / 60, secs % 60),
+                color = accent,
+                fontFamily = AppFonts.Display,
+                fontSize = 26.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.semantics { contentDescription = "Nog $secs seconden" },
+            )
+            Spacer(Modifier.height(10.dp))
+            CountdownBar(fraction, accent, Modifier.fillMaxWidth(0.7f).height(6.dp))
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "Daarna gaat de wekker opnieuw af",
+                color = Ink.copy(alpha = 0.7f),
+                fontFamily = AppFonts.Body,
+                fontSize = 15.sp,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }
 
+/** De grote, donkere bevestigknop over de volle breedte. */
 @Composable
-private fun AwakeButton(fraction: Float, ringColor: Color, pulse: Float, onAwake: () -> Unit) {
+private fun AwakeButton(onAwake: () -> Unit) {
     val haptics = LocalHapticFeedback.current
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    Box(Modifier.size(280.dp), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize()) {
-            val stroke = 14.dp.toPx()
-            val inset = stroke / 2
-            drawArc(Color.White.copy(alpha = 0.45f), 0f, 360f, false, Offset(inset, inset), Size(size.width - stroke, size.height - stroke), style = Stroke(stroke))
-            drawArc(ringColor, -90f, 360f * fraction, false, Offset(inset, inset), Size(size.width - stroke, size.height - stroke), style = Stroke(stroke, cap = StrokeCap.Round))
-        }
-        Box(
-            Modifier
-                .size(224.dp)
-                .scale(if (pressed) 0.94f else pulse)
-                .clip(CircleShape)
-                .background(Brush.radialGradient(listOf(Color.White, Color(0xFFFFF4D6))))
-                .border(4.dp, Ink, CircleShape)
-                .clickable(interactionSource = source, indication = null) {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onAwake()
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("Wakker!", color = Ink, fontFamily = com.tringtring.alarm.ui.theme.AppFonts.Display, fontSize = 44.sp, fontWeight = FontWeight.Black)
-        }
+    val t = rememberInfiniteTransition(label = "wakker")
+    val breathe by t.animateFloat(1f, 1.025f, infiniteRepeatable(tween(1_100), RepeatMode.Reverse), label = "adem")
+    val shape = RoundedCornerShape(36.dp)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 240.dp)
+            .scale(if (pressed) 0.96f else breathe)
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(Color(0xFF2E1A4A), Ink)))
+            .border(3.dp, Color.White.copy(alpha = 0.9f), shape)
+            .clickable(interactionSource = source, indication = null, role = Role.Button, onClickLabel = "Bevestig dat je wakker bent") {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                onAwake()
+            }
+            .semantics { contentDescription = "Wakker! Tik om te bevestigen" }
+            .padding(horizontal = 24.dp, vertical = 28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        CheckGlyph(Modifier.size(56.dp))
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "Wakker!",
+            color = Color.White,
+            fontFamily = AppFonts.Display,
+            fontSize = 58.sp,
+            lineHeight = 62.sp,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Tik om te bevestigen",
+            color = Color.White.copy(alpha = 0.85f),
+            fontFamily = AppFonts.Body,
+            fontSize = 19.sp,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
-/** Getekend slaperig zonnetje dat met één oog open knippert. */
+/** Vinkje in een gele cirkel. */
 @Composable
-private fun SleepyFace(modifier: Modifier, wobble: Float) {
+private fun CheckGlyph(modifier: Modifier) {
     Canvas(modifier) {
+        val r = size.minDimension / 2
         val c = Offset(size.width / 2, size.height / 2)
-        val r = size.minDimension * 0.34f
-        rotate(wobble, c) {
-            for (i in 0 until 12) {
-                val a = i * 30f * PI.toFloat() / 180f
-                drawLine(Ink, Offset(c.x + cos(a) * r * 1.22f, c.y + sin(a) * r * 1.22f), Offset(c.x + cos(a) * r * 1.45f, c.y + sin(a) * r * 1.45f), r * 0.12f, StrokeCap.Round)
-            }
-            drawCircle(Color(0xFFFFD84D), r, c)
-            drawCircle(Ink, r, c, style = Stroke(r * 0.09f))
-            // ogen: één dicht (boogje), één open
-            drawArc(Ink, 20f, 140f, false, Offset(c.x - r * 0.6f, c.y - r * 0.35f), Size(r * 0.45f, r * 0.3f), style = Stroke(r * 0.09f, cap = StrokeCap.Round))
-            drawCircle(Ink, r * 0.12f, Offset(c.x + r * 0.35f, c.y - r * 0.15f))
-            drawCircle(Color.White, r * 0.04f, Offset(c.x + r * 0.38f, c.y - r * 0.2f))
-            // mond: kleine geeuw
-            drawOval(Ink, Offset(c.x - r * 0.14f, c.y + r * 0.25f), Size(r * 0.28f, r * 0.32f))
-            // blosjes
-            drawCircle(Color(0x66FF5F7A), r * 0.13f, Offset(c.x - r * 0.55f, c.y + r * 0.22f))
-            drawCircle(Color(0x66FF5F7A), r * 0.13f, Offset(c.x + r * 0.6f, c.y + r * 0.22f))
+        drawCircle(Color(0xFFFFD84D), r, c)
+        val p = Path().apply {
+            moveTo(c.x - r * 0.42f, c.y + r * 0.02f)
+            lineTo(c.x - r * 0.1f, c.y + r * 0.34f)
+            lineTo(c.x + r * 0.46f, c.y - r * 0.3f)
+        }
+        drawPath(p, Ink, style = Stroke(width = r * 0.2f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
+@Composable
+private fun CountdownBar(fraction: Float, color: Color, modifier: Modifier) {
+    Canvas(modifier) {
+        val y = size.height / 2
+        drawLine(Ink.copy(alpha = 0.15f), Offset(y, y), Offset(size.width - y, y), size.height, StrokeCap.Round)
+        if (fraction > 0f) {
+            drawLine(color, Offset(y, y), Offset(y + (size.width - 2 * y) * fraction, y), size.height, StrokeCap.Round)
         }
     }
 }

@@ -7,8 +7,6 @@ import android.media.AudioManager
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -93,44 +91,6 @@ internal object AlarmAudio {
         if (request == null) return
         runCatching { context.getSystemService(AudioManager::class.java)?.abandonAudioFocusRequest(request) }
     }
-
-    /**
-     * Speel één keer een kort, zacht attentiegeluid (wake-up check) met een korte trilling.
-     * [onDone] wordt na afloop aangeroepen (op de main thread).
-     */
-    fun playAttention(context: Context, onDone: () -> Unit) {
-        val ctx = context.applicationContext
-        val handler = Handler(Looper.getMainLooper())
-        AlarmVibration.vibrateOnce(ctx, longArrayOf(0, 250, 150, 250))
-        val resId = BuiltinSounds.byId("klokkenspel").resId
-        val player = builtinPlayer(ctx, resId, looping = false)
-        if (player == null) {
-            onDone()
-            return
-        }
-        val focus = requestFocus(ctx)
-        var finished = false
-        val finish = {
-            if (!finished) {
-                finished = true
-                runCatching { player.stop() }
-                player.release()
-                abandonFocus(ctx, focus)
-                onDone()
-            }
-        }
-        player.setOnCompletionListener { handler.post { finish() } }
-        player.setVolume(ATTENTION_GAIN, ATTENTION_GAIN)
-        try {
-            player.start()
-            handler.postDelayed({ finish() }, ATTENTION_MAX_MILLIS)
-        } catch (e: Exception) {
-            finish()
-        }
-    }
-
-    private const val ATTENTION_GAIN = 0.6f
-    private const val ATTENTION_MAX_MILLIS = 3_500L
 }
 
 /**

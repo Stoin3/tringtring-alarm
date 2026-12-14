@@ -36,12 +36,10 @@ class AlarmReceiver : BroadcastReceiver() {
             ACTION_FIRE -> if (alarmId != null) onFire(ctx, alarmId)
             ACTION_SNOOZE_FIRE -> if (alarmId != null) onSnoozeFire(ctx, alarmId, intent)
             ACTION_WAKE_CHECK_SHOW -> if (alarmId != null) {
-                val pending = goAsync()
                 try {
-                    AlarmController.showWakeCheck(ctx, alarmId) { runCatching { pending.finish() } }
+                    AlarmController.showWakeCheck(ctx, alarmId)
                 } catch (e: Exception) {
                     Log.e(TAG, "Wake-up check tonen mislukt", e)
-                    runCatching { pending.finish() }
                 }
             }
             ACTION_WAKE_CHECK_TIMEOUT -> if (alarmId != null) AlarmController.onWakeCheckTimeout(ctx, alarmId)

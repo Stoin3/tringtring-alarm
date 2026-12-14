@@ -184,7 +184,7 @@ class AlarmService : Service() {
         playerErrors = 0
         AlarmController.onRingingStarted(s)
 
-        startForegroundSafely(Notifications.ringing(this, s))
+        startForegroundSafely(Notifications.ringing(this, s, screenVisible = AlarmController.ringingScreenVisible))
         acquireWakeLock()
 
         if (profile.vibrate) AlarmVibration.startAlarm(this)
@@ -204,6 +204,16 @@ class AlarmService : Service() {
         }
 
         handler.postDelayed(autoStop, AUTO_STOP_MILLIS)
+    }
+
+    /**
+     * Post de wekkernotificatie opnieuw (zelfde id) in de vorm die past bij de zichtbaarheid van het
+     * wekkerscherm. @return false als er geen wekker afgaat.
+     */
+    internal fun refreshRingingNotification(): Boolean {
+        val s = session ?: return false
+        Notifications.post(this, null, Notifications.ID_RINGING, Notifications.ringing(this, s, AlarmController.ringingScreenVisible))
+        return true
     }
 
     /** Het wekkerscherm speelt YouTube af: geen reservegeluid nodig. */

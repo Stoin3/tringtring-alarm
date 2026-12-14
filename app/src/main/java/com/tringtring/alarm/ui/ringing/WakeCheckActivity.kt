@@ -67,6 +67,17 @@ class WakeCheckActivity : ComponentActivity() {
         observe()
     }
 
+    override fun onStart() {
+        super.onStart()
+        // Het scherm is open: vervang de heads-up door een stille notificatie.
+        AlarmController.setWakeCheckScreenVisible(this, true)
+    }
+
+    override fun onStop() {
+        AlarmController.setWakeCheckScreenVisible(this, false)
+        super.onStop()
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) hideSystemBars()

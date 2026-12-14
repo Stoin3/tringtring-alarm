@@ -37,6 +37,39 @@ object AlarmController {
     internal var youTubeConfirmed = false
         private set
 
+    /** true terwijl het wekkerscherm (geen voorbeeld) zichtbaar is: de notificatie is dan stil en laag. */
+    @Volatile
+    internal var ringingScreenVisible = false
+        private set
+
+    /** true terwijl het 'Ben je wakker?'-scherm zichtbaar is. */
+    @Volatile
+    internal var wakeCheckScreenVisible = false
+        private set
+
+    /**
+     * Het wekkerscherm meldt of het zichtbaar is. Zichtbaar: de notificatie wordt (met hetzelfde id)
+     * vervangen door een stille versie zonder full-screen intent, zodat de heads-up verdwijnt.
+     * Niet meer zichtbaar terwijl de wekker nog afgaat: de full-screen versie komt terug (zonder
+     * opnieuw te alarmeren). Aanroepen op de main thread.
+     */
+    fun setRingingScreenVisible(context: Context, visible: Boolean) {
+        if (ringingScreenVisible == visible) return
+        ringingScreenVisible = visible
+        val ctx = context.applicationContext
+        if (AlarmService.instance?.refreshRingingNotification() == true) return
+        // Noodpad zonder foreground service: de notificatie is los gepost.
+        _session.value?.let { Notifications.showRingingFallback(ctx, it) }
+    }
+
+    /** Idem voor het 'Ben je wakker?'-scherm. Aanroepen op de main thread. */
+    fun setWakeCheckScreenVisible(context: Context, visible: Boolean) {
+        if (wakeCheckScreenVisible == visible) return
+        wakeCheckScreenVisible = visible
+        val check = _wakeCheck.value ?: return
+        Notifications.showWakeCheck(context.applicationContext, check.alarmId, check.deadlineMillis, screenVisible = visible)
+    }
+
     /** Snooze de huidige wekker (als dat nog mag). */
     fun snooze(context: Context) {
         val ctx = context.applicationContext
@@ -126,14 +159,13 @@ object AlarmController {
         }
     }
 
-    /** WAKE_CHECK_SHOW: toon 'Ben je wakker?' en plan de time-out. [onDone] na het attentiegeluid. */
-    internal fun showWakeCheck(context: Context, alarmId: String, onDone: () -> Unit) {
+    /** WAKE_CHECK_SHOW: toon 'Ben je wakker?' (zonder geluid of trilling) en plan de time-out. */
+    internal fun showWakeCheck(context: Context, alarmId: String) {
         val ctx = context.applicationContext
         val container = ctx.appContainer
         val alarm = container.alarms.get(alarmId)
         if (alarm == null) {
             clearWakeCheck(ctx)
-            onDone()
             return
         }
         val profile = alarm.profile(container.settings.current)
@@ -143,12 +175,11 @@ object AlarmController {
 
         AlarmScheduler.scheduleWakeCheckTimeout(ctx, alarmId, now, deadline)
         _wakeCheck.value = WakeCheckSession(alarmId, now, deadline)
-        Notifications.showWakeCheck(ctx, alarmId, deadline)
+        Notifications.showWakeCheck(ctx, alarmId, deadline, screenVisible = wakeCheckScreenVisible)
         if (Settings.canDrawOverlays(ctx)) {
             runCatching { ctx.startActivity(WakeCheckActivity.intent(ctx, alarmId)) }
                 .onFailure { Log.w(TAG, "Wake-up check direct openen mislukt", it) }
         }
-        AlarmAudio.playAttention(ctx, onDone)
     }
 
     /** WAKE_CHECK_TIMEOUT: niet bevestigd, dus de wekker gaat opnieuw af. */
