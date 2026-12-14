@@ -11,7 +11,6 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
-import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -46,6 +45,10 @@ object LightFadeController {
     internal const val EXTRA_TARGET = "target"
     internal const val EXTRA_DELAY = "delay"
     internal const val EXTRA_FADE = "fade"
+    internal const val EXTRA_TEST = "test"
+
+    /** Maximale fade-duur van de Test-knop. */
+    const val TEST_MAX_FADE_SECONDS = 30
 
     internal val _running = MutableStateFlow(false)
     /** true zolang er een fade loopt of wacht. */
@@ -70,6 +73,32 @@ object LightFadeController {
         }
     }
 
+    /**
+     * Test-knop: dezelfde fade als bij de wekker, maar zonder vertraging en met de fade-duur begrensd op
+     * [TEST_MAX_FADE_SECONDS]. Geeft false als er niets te testen valt.
+     */
+    fun startTest(context: Context, lights: LightSettings): Boolean {
+        return try {
+            if (lights.entityIds.isEmpty()) return false
+            val ha = haConfig(context) ?: return false
+            if (!ha.isConfigured) return false
+            val intent = Intent(context, LightFadeService::class.java)
+                .setAction(ACTION_START)
+                .putExtra(EXTRA_ALARM_ID, "test")
+                .putExtra(EXTRA_ENTITIES, lights.entityIds.toTypedArray())
+                .putExtra(EXTRA_TARGET, lights.targetBrightnessPct.coerceIn(1, 100))
+                .putExtra(EXTRA_DELAY, 0)
+                .putExtra(EXTRA_FADE, lights.fadeSeconds.coerceIn(0, TEST_MAX_FADE_SECONDS))
+                .putExtra(EXTRA_TEST, true)
+            ContextCompat.startForegroundService(context, intent)
+            true
+        } catch (e: Exception) {
+            Log.e(TAG, "Kon de test-fade niet starten", e)
+            LightFadeLog.add("Test starten mislukt: ${e.message ?: e.javaClass.simpleName}")
+            false
+        }
+    }
+
     /** true zolang de service nog op de vertraging wacht (lampen nog niet aangeraakt). */
     @Volatile
     internal var waitingForDelay: Boolean = false
@@ -81,6 +110,7 @@ object LightFadeController {
     fun cancelIfWaiting(context: Context) {
         if (!waitingForDelay) return
         Log.i(TAG, "Wekker uitgezet tijdens de vertraging: lampen blijven uit")
+        LightFadeLog.add("Wekker uitgezet tijdens de vertraging: fade geannuleerd, lampen blijven uit")
         waitingForDelay = false
         stop(context)
     }
@@ -111,6 +141,7 @@ class LightFadeService : Service() {
     private var job: Job? = null
     private val generation = AtomicInteger(0)
     private var wakeLock: PowerManager.WakeLock? = null
+    @Volatile private var jobEnded = true
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -136,6 +167,13 @@ class LightFadeService : Service() {
         val delaySec = intent.getIntExtra(LightFadeController.EXTRA_DELAY, 0).coerceAtLeast(0)
         val fadeSec = intent.getIntExtra(LightFadeController.EXTRA_FADE, 600).coerceAtLeast(0)
         val alarmId = intent.getStringExtra(LightFadeController.EXTRA_ALARM_ID)
+        val isTest = intent.getBooleanExtra(LightFadeController.EXTRA_TEST, false)
+
+        LightFadeLog.startRun(
+            this,
+            (if (isTest) "Test" else "Wekker $alarmId") +
+                ": ${entities.joinToString(", ")} -> $target%, vertraging $delaySec s, fade $fadeSec s",
+        )
 
         val waitText = if (delaySec > 0) {
             "Om ${timeText(System.currentTimeMillis() + delaySec * 1000L)} beginnen de lampen aan te gaan"
@@ -147,6 +185,7 @@ class LightFadeService : Service() {
 
         val config = LightFadeController.haConfig(this)
         if (entities.isEmpty() || config == null || !config.isConfigured) {
+            LightFadeLog.add("Geen lampen gekozen of Home Assistant niet ingesteld: niets te doen")
             finish(generation.incrementAndGet())
             return
         }
@@ -158,14 +197,18 @@ class LightFadeService : Service() {
         LightFadeController._running.value = true
         Log.i(TAG, "Fade gestart voor wekker $alarmId: $entities -> $target% na ${delaySec}s in ${fadeSec}s")
 
+        jobEnded = false
         job = scope.launch {
             try {
                 runFade(HomeAssistantClient(config), entities, target, delaySec, fadeSec)
             } catch (e: CancellationException) {
+                if (gen == generation.get()) LightFadeLog.add("Fade gestopt")
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Fade mislukt", e)
+                LightFadeLog.add("Fade mislukt: ${e.message ?: e.javaClass.simpleName}")
             } finally {
+                if (gen == generation.get()) jobEnded = true
                 finish(gen)
             }
         }
@@ -179,40 +222,19 @@ class LightFadeService : Service() {
             } finally {
                 LightFadeController.waitingForDelay = false
             }
+            LightFadeLog.add("Vertraging van $delaySec s voorbij: lampen gaan aan")
         }
-        val plan = FadePlan.plan(target, fadeSec)
-        val t0 = SystemClock.elapsedRealtime()
-        var failures = 0
-        for ((i, step) in plan.withIndex()) {
-            val wait = t0 + step.atMillis - SystemClock.elapsedRealtime()
-            if (wait > 0) delay(wait)
-            val next = plan.getOrNull(i + 1)
-            // Achter op schema (bijv. door trage netwerkcalls)? Sla tussenstappen over, nooit de laatste.
-            if (next != null && SystemClock.elapsedRealtime() >= t0 + next.atMillis) continue
-            val ok = callWithRetry { client.turnOn(entities, step.brightnessPct, step.transitionSeconds) }
-            if (!ok) failures++
-            updateNotification(
-                "Lampen gaan langzaam aan",
-                if (next == null) "Klaar: ${step.brightnessPct}%" else "Felheid ${step.brightnessPct}% van $target%",
-            )
-        }
-        Log.i(TAG, "Fade klaar (${plan.size} stappen, $failures mislukt)")
-    }
-
-    /** Voer [block] uit; bij een fout nog één keer na een korte pauze. */
-    private suspend fun callWithRetry(block: suspend () -> Unit): Boolean {
-        repeat(2) { attempt ->
-            try {
-                block()
-                return true
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Home Assistant-call mislukt (poging ${attempt + 1}): ${e.message}")
-                if (attempt == 0) delay(1_500)
-            }
-        }
-        return false
+        LightFadeEngine(
+            client = client,
+            log = LightFadeLog::add,
+            onProgress = { pct, goal ->
+                updateNotification(
+                    "Lampen gaan langzaam aan",
+                    if (pct >= goal) "Felheid $pct%" else "Felheid $pct% van $goal%",
+                )
+            },
+        ).run(entities, target, fadeSec)
+        updateNotification("Lampen gaan langzaam aan", "Klaar: $target%")
     }
 
     private fun finish(gen: Int) {
@@ -233,6 +255,7 @@ class LightFadeService : Service() {
     }
 
     override fun onDestroy() {
+        if (job?.isActive == true && !jobEnded) LightFadeLog.add("Fade gestopt")
         generation.incrementAndGet()
         scope.cancel()
         releaseWakeLock()

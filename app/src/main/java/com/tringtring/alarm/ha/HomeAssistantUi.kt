@@ -1,6 +1,13 @@
 package com.tringtring.alarm.ha
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,6 +19,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -34,6 +44,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -44,6 +55,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.text.font.FontFamily
@@ -329,8 +342,20 @@ private fun LightsPicker(settings: LightSettings, haConfig: HomeAssistantConfig,
     val scope = rememberCoroutineScope()
     var reloadKey by remember { mutableIntStateOf(0) }
     var state by remember { mutableStateOf<LightsState>(LightsState.Loading) }
+    val context = LocalContext.current
     var testStatus by remember { mutableStateOf<String?>(null) }
-    var testing by remember { mutableStateOf(false) }
+    var testStarted by remember { mutableStateOf(false) }
+    var logExpanded by remember { mutableStateOf(false) }
+    val running by LightFadeController.running.collectAsState()
+    val logLines by LightFadeLog.lines.collectAsState()
+
+    LaunchedEffect(Unit) { LightFadeLog.ensureLoaded(context.applicationContext) }
+    LaunchedEffect(running) {
+        if (!running && testStarted) {
+            testStarted = false
+            testStatus = "Test klaar. Details staan in de lamp-log hieronder."
+        }
+    }
 
     LaunchedEffect(haConfig.baseUrl, haConfig.token, reloadKey) {
         state = LightsState.Loading
@@ -409,36 +434,29 @@ private fun LightsPicker(settings: LightSettings, haConfig: HomeAssistantConfig,
     }
 
     Spacer(Modifier.height(6.dp))
+    val testFade = settings.fadeSeconds.coerceIn(0, LightFadeController.TEST_MAX_FADE_SECONDS)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(
-            enabled = settings.entityIds.isNotEmpty() && !testing,
+            enabled = settings.entityIds.isNotEmpty() && !running,
             onClick = {
-                testing = true
-                testStatus = "Test: lampen gaan in 5 s naar ${settings.targetBrightnessPct}%..."
-                scope.launch {
-                    testStatus = try {
-                        val client = HomeAssistantClient(haConfig)
-                        client.turnOn(settings.entityIds, 1, 0.0)
-                        delay(1_200)
-                        client.turnOn(settings.entityIds, settings.targetBrightnessPct, 5.0)
-                        delay(5_000)
-                        "Test klaar: ${settings.targetBrightnessPct}%"
-                    } catch (e: Exception) {
-                        "Test mislukt: ${e.message}"
-                    }
-                    testing = false
-                }
+                testStarted = LightFadeController.startTest(context, settings)
+                testStatus = if (testStarted) {
+                    "Test: lampen gaan in $testFade s van 1% naar ${settings.targetBrightnessPct}% (zelfde fade als de wekker, zonder vertraging)..."
+                } else "Test kon niet starten"
             },
         ) {
-            if (testing) {
+            if (running) {
                 CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                 Spacer(Modifier.width(8.dp))
             }
             Text("Test")
         }
         TextButton(
-            enabled = settings.entityIds.isNotEmpty() && !testing,
+            enabled = settings.entityIds.isNotEmpty(),
             onClick = {
+                // Loopt er een fade (test of wekker)? Die eerst stoppen, anders gaan de lampen weer aan.
+                if (running) LightFadeController.stop(context)
+                testStarted = false
                 scope.launch {
                     testStatus = try {
                         HomeAssistantClient(haConfig).turnOff(settings.entityIds)
@@ -452,6 +470,78 @@ private fun LightsPicker(settings: LightSettings, haConfig: HomeAssistantConfig,
     }
     testStatus?.let {
         Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+
+    Spacer(Modifier.height(6.dp))
+    LightFadeLogSection(logLines, expanded = logExpanded, onExpandedChange = { logExpanded = it })
+}
+
+/** Uitklapbare diagnose-log van de laatste lampen-fade, met kopieerknop. */
+@Composable
+private fun LightFadeLogSection(lines: List<String>, expanded: Boolean, onExpandedChange: (Boolean) -> Unit) {
+    val context = LocalContext.current
+    var copied by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .toggleable(value = expanded, role = Role.Button, onValueChange = onExpandedChange)
+                .padding(vertical = 8.dp),
+        ) {
+            Text("Laatste lamp-log", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Icon(
+                if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                contentDescription = if (expanded) "Log inklappen" else "Log uitklappen",
+            )
+        }
+        if (!expanded) return@Column
+        if (lines.isEmpty()) {
+            Text(
+                "Nog geen log. Druk op Test of wacht tot de volgende wekker de lampen aanzet.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            return@Column
+        }
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            SelectionContainer {
+                Text(
+                    lines.joinToString("\n"),
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    lineHeight = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier
+                        .heightIn(max = 320.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(10.dp),
+                )
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = {
+                copied = try {
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newPlainText("Lamp-log", lines.joinToString("\n")))
+                    true
+                } catch (e: Exception) {
+                    false
+                }
+            }) {
+                Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Kopiëren")
+            }
+            if (copied) {
+                Text("Gekopieerd", style = MaterialTheme.typography.bodySmall, color = SuccessColor)
+                LaunchedEffect(lines) { delay(2_500); copied = false }
+            }
+        }
     }
 }
 

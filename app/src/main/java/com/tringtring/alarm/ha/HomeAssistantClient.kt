@@ -37,6 +37,26 @@ data class HaLight(
     val isDimmable: Boolean get() = supportedColorModes.isEmpty() || supportedColorModes.any { it != "onoff" }
 }
 
+/** Toestand van een lamp zoals Home Assistant die meldt. [brightness] is 0..255 of null. */
+data class HaLightState(
+    val entityId: String,
+    val state: String,
+    val brightness: Int?,
+    val supportedColorModes: List<String>,
+) {
+    val isOn: Boolean get() = state == "on"
+    val isAvailable: Boolean get() = state != "unavailable" && state != "unknown"
+    val isDimmable: Boolean get() = supportedColorModes.isEmpty() || supportedColorModes.any { it != "onoff" }
+    val brightnessPct: Int? get() = brightness?.let { Math.round(it * 100f / 255f) }
+
+    /** Korte beschrijving voor de log, bijv. "on 16% (41)" of "off". */
+    fun describe(): String = when {
+        isOn && brightness != null -> "on ${brightnessPct}% ($brightness)"
+        isOn -> "on (felheid onbekend)"
+        else -> state
+    }
+}
+
 /** Resultaat van de verbindingstest. */
 data class HaInfo(val message: String, val version: String?, val locationName: String?)
 
@@ -107,15 +127,45 @@ class HomeAssistantClient(baseUrl: String, private val token: String) {
         }.sortedBy { it.friendlyName.lowercase() }
     }
 
-    /** light.turn_on met felheid in procent en transitie in seconden. */
-    suspend fun turnOn(entityIds: List<String>, brightnessPct: Int, transitionSeconds: Double) {
-        if (entityIds.isEmpty()) return
+    /**
+     * light.turn_on met felheid in procent. [transitionSeconds] == null (of <= 0): geen `transition` meesturen
+     * (veel integraties gaan de mist in met een transitie als de lamp nog uit staat).
+     * Geeft de door Home Assistant gemelde gewijzigde toestanden terug (kan leeg zijn).
+     */
+    suspend fun turnOn(entityIds: List<String>, brightnessPct: Int, transitionSeconds: Double? = null): List<HaLightState> {
+        if (entityIds.isEmpty()) return emptyList()
         val body = buildJsonObject {
             putJsonArray("entity_id") { entityIds.forEach { add(JsonPrimitive(it)) } }
             put("brightness_pct", brightnessPct.coerceIn(1, 100))
-            put("transition", (transitionSeconds.coerceAtLeast(0.0) * 10).toLong() / 10.0)
+            if (transitionSeconds != null && transitionSeconds > 0.0) {
+                put("transition", (transitionSeconds * 10).toLong() / 10.0)
+            }
         }
-        withContext(Dispatchers.IO) { request("POST", "/api/services/light/turn_on", body.toString()) }
+        val response = withContext(Dispatchers.IO) { request("POST", "/api/services/light/turn_on", body.toString()) }
+        return try {
+            json.parseToJsonElement(response).jsonArray.mapNotNull { (it as? JsonObject)?.let(::parseState) }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    /** Huidige toestand van één lamp: GET /api/states/<entity_id>. */
+    suspend fun lightState(entityId: String): HaLightState = withContext(Dispatchers.IO) {
+        val body = request("GET", "/api/states/$entityId")
+        try {
+            parseState(json.parseToJsonElement(body).jsonObject)
+        } catch (e: Exception) {
+            null
+        } ?: throw HaException("Kon de toestand van $entityId niet lezen.")
+    }
+
+    private fun parseState(obj: JsonObject): HaLightState? {
+        val id = (obj["entity_id"] as? JsonPrimitive)?.contentOrNull ?: return null
+        val attrs = obj["attributes"] as? JsonObject
+        val brightness = (attrs?.get("brightness") as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.toInt()
+        val modes = (attrs?.get("supported_color_modes") as? JsonArray)
+            ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList()
+        return HaLightState(id, (obj["state"] as? JsonPrimitive)?.contentOrNull ?: "unknown", brightness, modes)
     }
 
     suspend fun turnOff(entityIds: List<String>, transitionSeconds: Double = 1.0) {
