@@ -59,6 +59,7 @@ import com.tringtring.alarm.R
 import com.tringtring.alarm.appContainer
 import com.tringtring.alarm.data.GlobalSettings
 import com.tringtring.alarm.data.SettingsRepository
+import com.tringtring.alarm.discord.DiscordSettingsCard
 import com.tringtring.alarm.ha.HomeAssistantSettingsCard
 import com.tringtring.alarm.ui.components.AlarmProfileEditor
 import com.tringtring.alarm.ui.components.ExactDurationRow
@@ -205,6 +206,25 @@ private fun ColumnScope.CategoryContent(
                 subtitle = "Welke lampen aangaan, hoe fel en hoe snel. Per wekker aan te passen.",
             )
             DefaultsEditor(settings, repo, focusField, setOf(ProfileField.LIGHTS), expanded = setOf(ProfileField.LIGHTS))
+        }
+
+        SettingsCategory.DISCORD -> {
+            SectionHeader(
+                "Treinreis Morgen",
+                subtitle = "Je Discord-bot stuurt elke avond om 20:00 de wekkertijden. TringTring leest dat bericht en zet je wekker.",
+            )
+            DiscordSettingsCard(
+                config = settings.discord,
+                onConfigChange = { c -> repo.update { it.copy(discord = c) } },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .settingAnchor(SettingKeys.DISCORD),
+            )
+            Hint(
+                "Staat er 'vakantie' als les in het bericht, dan wordt er géén wekker gezet. Je krijgt altijd een melding: " +
+                    "als de wekker is ingesteld, en ook als het NIET gelukt is. De wekker gebruikt je standaard " +
+                    "wekkerinstellingen en is in de lijst als gewone eenmalige wekker te zien en aan te passen.",
+            )
         }
 
         SettingsCategory.WEATHER -> {

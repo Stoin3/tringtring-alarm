@@ -31,6 +31,13 @@ class AlarmRepository(context: Context) {
         return SaveResult(alarm, overwritten)
     }
 
+    /** Voeg toe of werk bij zonder bestaande wekkers op dezelfde tijd te overschrijven (automatische wekkers). */
+    @Synchronized
+    fun insert(alarm: Alarm) {
+        val newList = (_alarms.value.filter { it.id != alarm.id } + alarm).sortedWith(compareBy({ it.hour }, { it.minute }))
+        persist(newList)
+    }
+
     /** Wekkers die zouden worden overschreven als [alarm] wordt opgeslagen. */
     fun conflictsFor(alarm: Alarm): List<Alarm> = _alarms.value.filter { AlarmTime.conflicts(alarm, it) }
 

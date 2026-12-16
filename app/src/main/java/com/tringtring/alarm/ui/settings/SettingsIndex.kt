@@ -11,6 +11,7 @@ object SettingKeys {
     fun permission(p: AppPermission) = "perm_${p.name.lowercase(Locale.ROOT)}"
 
     const val HOME_ASSISTANT = "home_assistant"
+    const val DISCORD = "discord_sync"
     const val WEATHER = "weather_location"
     const val BIRTH_DATE = "birth_date"
     const val SLEEP_TRACKING = "sleep_tracking"
@@ -159,6 +160,18 @@ object SettingsIndex {
         )
 
         // Weer & horoscoop
+        // Wekker uit Discord
+        add(
+            SettingEntry(
+                SettingKeys.DISCORD, "Wekker automatisch uit Discord", SettingsCategory.DISCORD,
+                "Wekkertijd uit het dagelijkse 'Treinreis Morgen'-bericht",
+                listOf(
+                    "discord", "bot", "token", "kanaal", "channel", "trein", "treinreis", "ns", "automatisch",
+                    "school", "les", "rooster", "vakantie", "wekkertijd",
+                ),
+            ),
+        )
+
         add(
             SettingEntry(
                 SettingKeys.WEATHER, "Weerlocatie", SettingsCategory.WEATHER,

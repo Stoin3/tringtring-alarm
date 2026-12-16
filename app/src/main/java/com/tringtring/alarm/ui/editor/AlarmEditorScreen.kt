@@ -165,7 +165,12 @@ fun AlarmEditorScreen(alarmId: String?, onClose: () -> Unit) {
     }
 
     fun attemptSave(after: AfterSave) {
-        val alarm = current.copy(enabled = true, label = current.label.trim())
+        // Een vaste datum hoort alleen bij een eenmalige wekker.
+        val alarm = current.copy(
+            enabled = true,
+            label = current.label.trim(),
+            date = if (current.days.isEmpty()) current.date else null,
+        )
         val conflicts = repo.conflictsFor(alarm)
         if (conflicts.isEmpty()) {
             doSave(alarm, after)

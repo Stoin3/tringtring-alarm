@@ -6,11 +6,14 @@ import com.tringtring.alarm.alarm.AlarmScheduler
 import com.tringtring.alarm.alarm.Notifications
 import com.tringtring.alarm.data.AlarmRepository
 import com.tringtring.alarm.data.SettingsRepository
+import com.tringtring.alarm.discord.DiscordAlarmSync
 import com.tringtring.alarm.sleep.SleepTracker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 class AppContainer(val context: Context) {
@@ -33,6 +36,12 @@ class TringApp : Application() {
             container.alarms.alarms.drop(1).collect { AlarmScheduler.syncAll(this@TringApp, it) }
         }
         SleepTracker.init(this)
+        // Wekkertijd uit Discord: elke avond na 20:00 ophalen.
+        DiscordAlarmSync.init(this)
+        container.scope.launch {
+            container.settings.settings.map { it.discord.enabled }.distinctUntilChanged().drop(1)
+                .collect { DiscordAlarmSync.scheduleNext(this@TringApp) }
+        }
     }
 }
 

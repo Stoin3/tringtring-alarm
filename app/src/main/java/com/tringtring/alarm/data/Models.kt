@@ -155,7 +155,20 @@ data class Alarm(
     val enabled: Boolean = true,
     val overrides: AlarmOverrides = AlarmOverrides(),
     val createdAt: Long = System.currentTimeMillis(),
+    /**
+     * Alleen voor eenmalige wekkers: vaste datum (ISO yyyy-MM-dd) waarop hij afgaat. null = de
+     * eerstvolgende keer dat de tijd langskomt.
+     */
+    val date: String? = null,
+    /** Wie de wekker heeft gemaakt: null = de gebruiker, [SOURCE_DISCORD] = automatisch uit Discord. */
+    val source: String? = null,
 ) {
+    val isAutomatic: Boolean get() = source == SOURCE_DISCORD
+
+    companion object {
+        const val SOURCE_DISCORD = "discord"
+    }
+
     val isRepeating: Boolean get() = days.isNotEmpty()
     val timeText: String get() = "%02d:%02d".format(hour, minute)
     fun profile(global: GlobalSettings): AlarmProfile = overrides.resolve(global.defaults)
@@ -169,6 +182,23 @@ data class HomeAssistantConfig(
     val token: String = "",
 ) {
     val isConfigured: Boolean get() = baseUrl.isNotBlank() && token.isNotBlank()
+}
+
+/** Wekkertijd automatisch overnemen uit een Discord-bericht (de dagelijkse 'Treinreis Morgen'). */
+@Serializable
+data class DiscordSyncConfig(
+    val enabled: Boolean = false,
+    /** Token van een Discord-bot die het kanaal mag lezen. */
+    val botToken: String = "",
+    val channelId: String = DEFAULT_CHANNEL_ID,
+    /** Naam waarvan de wekkertijd wordt gebruikt, bijv. "Stijn: 09:00". */
+    val personName: String = "Stijn",
+) {
+    val isConfigured: Boolean get() = botToken.isNotBlank() && channelId.isNotBlank() && personName.isNotBlank()
+
+    companion object {
+        const val DEFAULT_CHANNEL_ID = "1422249353455734896"
+    }
 }
 
 @Serializable
@@ -188,6 +218,7 @@ data class SleepSettings(
 data class GlobalSettings(
     val defaults: AlarmProfile = AlarmProfile(),
     val homeAssistant: HomeAssistantConfig = HomeAssistantConfig(),
+    val discord: DiscordSyncConfig = DiscordSyncConfig(),
     /** Geboortedatum als ISO yyyy-MM-dd, voor de horoscoop. */
     val birthDate: String? = null,
     /** Vaste locatie voor het weer. null = apparaatlocatie gebruiken. */

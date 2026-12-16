@@ -52,6 +52,7 @@ enum class SettingsCategory(
     WAKE_CHECK("wakeupcheck", "Wake-up check", CategoryGroup.ALARMS, CategoryTint.TERTIARY),
     ALARM_SCREEN("wekkerscherm", "Wekkerscherm", CategoryGroup.ALARMS, CategoryTint.SECONDARY),
     LIGHTS("lampen", "Lampen & Home Assistant", CategoryGroup.ALARMS, CategoryTint.PRIMARY),
+    DISCORD("discord", "Wekker uit Discord", CategoryGroup.ALARMS, CategoryTint.TERTIARY),
     WEATHER("weer", "Weer & horoscoop", CategoryGroup.PERSONAL, CategoryTint.TERTIARY),
     SLEEP("slaap", "Slaap", CategoryGroup.PERSONAL, CategoryTint.SECONDARY),
     APPEARANCE("uiterlijk", "Uiterlijk", CategoryGroup.PERSONAL, CategoryTint.PRIMARY),
@@ -181,6 +182,18 @@ private fun DrawScope.drawCategoryGlyph(category: SettingsCategory, u: Float, ti
             drawLine(tint, p(u, 9.8f, 19.4f), p(u, 14.2f, 19.4f), 1.8f * u, StrokeCap.Round)
             drawLine(tint, p(u, 10.8f, 21.8f), p(u, 13.2f, 21.8f), 1.6f * u, StrokeCap.Round)
             drawLine(Color.Black, p(u, 10.4f, 15.4f), p(u, 13.6f, 15.4f), 1.1f * u, StrokeCap.Round, blendMode = BlendMode.Clear)
+        }
+
+        SettingsCategory.DISCORD -> {
+            // tekstballon met een klokje erin
+            val bubble = Path().apply {
+                addRoundRect(androidx.compose.ui.geometry.RoundRect(Rect(2.5f * u, 3f * u, 21.5f * u, 17.5f * u), CornerRadius(4.6f * u)))
+                moveTo(6.5f * u, 16f * u); lineTo(5.6f * u, 21.5f * u); lineTo(11.5f * u, 16.5f * u); close()
+            }
+            drawPath(bubble, tint)
+            drawCircle(Color.Black, 5.2f * u, p(u, 12f, 10.25f), style = Stroke(1.7f * u), blendMode = BlendMode.Clear)
+            drawLine(Color.Black, p(u, 12f, 10.25f), p(u, 12f, 7.4f), 1.6f * u, StrokeCap.Round, blendMode = BlendMode.Clear)
+            drawLine(Color.Black, p(u, 12f, 10.25f), p(u, 14.2f, 11.5f), 1.6f * u, StrokeCap.Round, blendMode = BlendMode.Clear)
         }
 
         SettingsCategory.WEATHER -> {

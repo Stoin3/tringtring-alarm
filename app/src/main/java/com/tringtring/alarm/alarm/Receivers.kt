@@ -96,8 +96,12 @@ class BootReceiver : BroadcastReceiver() {
             Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED,
             "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED",
-            -> runCatching { AlarmScheduler.rescheduleAll(context) }
-                .onFailure { Log.e("BootReceiver", "Herplannen mislukt", it) }
+            -> {
+                runCatching { AlarmScheduler.rescheduleAll(context) }
+                    .onFailure { Log.e("BootReceiver", "Herplannen mislukt", it) }
+                runCatching { com.tringtring.alarm.discord.DiscordAlarmSync.scheduleNext(context) }
+                    .onFailure { Log.e("BootReceiver", "Discord-controle plannen mislukt", it) }
+            }
         }
     }
 }

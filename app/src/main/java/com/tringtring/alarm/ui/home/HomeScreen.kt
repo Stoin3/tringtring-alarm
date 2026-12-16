@@ -386,7 +386,7 @@ private fun AlarmCard(alarm: Alarm, now: ZonedDateTime, onClick: () -> Unit, onT
                 )
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        AlarmTime.daysText(alarm.days),
+                        AlarmTime.scheduleText(alarm, now),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
