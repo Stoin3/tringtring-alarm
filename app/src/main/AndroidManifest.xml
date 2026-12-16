@@ -132,6 +132,17 @@
             android:name=".discord.DiscordSyncReceiver"
             android:exported="false" />
 
+        <!-- Leest de Discord-melding met de wekkertijden (alleen meldingen van Discord worden bekeken) -->
+        <service
+            android:name=".discord.DiscordNotificationListener"
+            android:exported="true"
+            android:label="TringTring: wekker uit Discord"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
         <service
             android:name=".discord.DiscordSyncService"
             android:exported="false"

@@ -15,11 +15,11 @@ Android-wekker (Kotlin + Jetpack Compose, Android 9+).
 - Schermvullend wekkerscherm met eigen afbeelding of een van 8 ingebouwde SVG-achtergronden (`design/backgrounds`)
   en zelf te kiezen info: tijd, datum, weer (Open-Meteo), agenda, horoscoop (offline, op basis van geboortedatum), slaap.
 - Home Assistant: gekozen lampen faden na een instelbare vertraging langzaam op tot de ingestelde felheid.
-- Wekker uit Discord: elke avond na 20:00 leest de app het "Treinreis Morgen"-bericht van de bot (kanaal instelbaar)
-  en zet een eenmalige wekker op de tijd van de gekozen naam (standaard Stijn). Staat er "vakantie" als les, dan
-  komt er geen wekker. Lukt ophalen niet, dan wordt het tot 22:00 opnieuw geprobeerd en volgt een duidelijke melding
-  "Wekker NIET ingesteld"; een gezette wekker geeft ook een melding. Nodig: bot-token met leesrechten in het kanaal
-  en "Message Content Intent" aan.
+- Wekker uit Discord: zodra de Discord-melding "Treinreis Morgen" (20:00) op de telefoon binnenkomt, leest de app
+  die melding (Toegang tot meldingen, alleen Discord) en zet een eenmalige wekker op de tijd van de gekozen naam
+  (standaard Stijn). Staat er "vakantie" als les, dan komt er geen wekker. Om 20:30 volgt een controle: niet gelukt
+  = duidelijke melding "Wekker NIET ingesteld" met de reden; gelukt = melding "Wekker automatisch ingesteld".
+  Optioneel kan een bot-token als reserve worden ingevuld (ophalen via de Discord-API tot 22:00).
 - Slaap-tab: laatste echte telefoongebruik en echt wakker worden (via Gebruikstoegang), grafiek en geschiedenis;
   synchronisatie naar Health Connect (Samsung Health leest Health Connect als je dat in Samsung Health aanzet).
 

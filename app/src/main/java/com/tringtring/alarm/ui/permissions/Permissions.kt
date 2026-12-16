@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LocationOn
@@ -110,6 +111,12 @@ enum class AppPermission(
         "Voor het weerbericht op het wekkerscherm als je geen vaste plaats kiest.",
         Icons.Rounded.LocationOn,
         false,
+    ),
+    NOTIFICATION_ACCESS(
+        "Toegang tot meldingen",
+        "Voor 'Wekker uit Discord': leest de Discord-melding met de wekkertijden van 20:00. Alleen meldingen van Discord worden bekeken.",
+        Icons.Rounded.Forum,
+        false,
     );
 
     /** Android-runtimepermissie, als het om een gewone toestemmingsdialoog gaat. */
@@ -152,6 +159,8 @@ object PermissionStatus {
         AppPermission.USAGE_ACCESS -> hasUsageAccess(context)
         AppPermission.CALENDAR -> granted(context, Manifest.permission.READ_CALENDAR)
         AppPermission.LOCATION -> granted(context, Manifest.permission.ACCESS_COARSE_LOCATION)
+        AppPermission.NOTIFICATION_ACCESS ->
+            NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
     }
 
     fun all(context: Context): Map<AppPermission, Boolean> = AppPermission.entries.associateWith { isGranted(context, it) }
@@ -191,6 +200,16 @@ object PermissionStatus {
             AppPermission.OVERLAY -> Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkgUri)
             AppPermission.USAGE_ACCESS -> Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, pkgUri)
             AppPermission.CALENDAR, AppPermission.LOCATION -> appDetails(context)
+            AppPermission.NOTIFICATION_ACCESS ->
+                if (Build.VERSION.SDK_INT >= 30) {
+                    Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(
+                        Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
+                        android.content.ComponentName(context, com.tringtring.alarm.discord.DiscordNotificationListener::class.java)
+                            .flattenToString(),
+                    )
+                } else {
+                    Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
+                }
         }
     }
 
@@ -205,6 +224,7 @@ object PermissionStatus {
                 AppPermission.USAGE_ACCESS -> add(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
                 AppPermission.BATTERY -> add(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
                 AppPermission.OVERLAY -> add(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
+                AppPermission.NOTIFICATION_ACCESS -> add(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
                 else -> {}
             }
             add(appDetails(context))

@@ -10,6 +10,8 @@ import com.tringtring.alarm.appContainer
 import com.tringtring.alarm.data.Alarm
 import com.tringtring.alarm.data.AlarmTime
 import com.tringtring.alarm.data.JsonStore
+import androidx.core.app.NotificationManagerCompat
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,27 +20,38 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.OffsetDateTime
+import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+/** Een Discord-melding die rond 20:00 binnenkwam (voor 'Wat zag TringTring?'). */
+@Serializable
+data class CapturedNotification(val at: Long, val text: String, val relevant: Boolean)
+
 /** Laatste resultaat en planning, voor de instellingenpagina. */
 @Serializable
 data class DiscordSyncStatus(
-    /** Moment van de laatste poging (epoch millis), 0 = nog nooit. */
+    /** Moment van de laatste verwerking (epoch millis), 0 = nog nooit. */
     val lastRunAt: Long = 0,
     val lastOk: Boolean = false,
     val lastTitle: String = "",
     val lastText: String = "",
-    /** Dag (yyyy-MM-dd) waarvoor de avondcontrole klaar is: gelukt, of na de laatste poging opgegeven. */
+    /** Dag (yyyy-MM-dd) waarvoor de avondcontrole klaar is: gelukt, of opgegeven met een melding. */
     val doneForDay: String? = null,
-    /** Volgende geplande poging (epoch millis), 0 = niets gepland. */
+    /** Volgende geplande controle (epoch millis), 0 = niets gepland. */
     val nextAttemptAt: Long = 0,
+    /** Titel+tekst van de laatst getoonde resultaatmelding, om dubbele meldingen te voorkomen. */
+    val lastNotifiedKey: String? = null,
+    /** Laatste Discord-meldingen in de avond (nieuwste eerst). */
+    val captures: List<CapturedNotification> = emptyList(),
 )
 
-/** Uitkomst van één keer ophalen en verwerken. */
+/** Uitkomst van één keer verwerken. */
 sealed interface SyncOutcome {
     val ok: Boolean
     val title: String
@@ -79,17 +92,26 @@ sealed interface SyncOutcome {
 }
 
 /**
- * Haalt elke avond het 'Treinreis Morgen'-bericht uit Discord op en zet de wekker op de tijd van
- * de gekozen persoon. Het bericht komt om 20:00; daarna wordt het tot 22:00 een paar keer
- * geprobeerd. Lukt het niet, dan volgt een duidelijke melding dat de wekker NIET is ingesteld.
+ * Zet elke avond de wekker op de tijd uit het 'Treinreis Morgen'-bericht dat de Discord-bot om
+ * 20:00 stuurt.
+ *
+ * Hoofdroute: de Discord-melding op deze telefoon wordt gelezen ([DiscordNotificationListener]) en
+ * meteen verwerkt. Om 20:30 volgt een controle: is er dan nog geen wekker gezet, dan komt er een
+ * duidelijke melding dat de wekker NIET is ingesteld (met de reden). Is er een bot-token ingevuld,
+ * dan wordt het bericht bij die controle eerst nog via de Discord-API opgehaald (tot 22:00).
  */
 object DiscordAlarmSync {
     private const val TAG = "DiscordAlarmSync"
     private const val RC_ATTEMPT = 7_100_001
+    private const val MAX_CAPTURES = 6
 
-    /** Het bericht komt om 20:00; pogingen op zoveel minuten daarna (laatste om 22:00). */
+    /** Het bericht komt om 20:00. */
     private val POST_TIME: LocalTime = LocalTime.of(20, 0)
-    private val ATTEMPT_MINUTES = listOf(2L, 10L, 20L, 35L, 60L, 90L, 120L)
+    /** Controles (minuten na 20:00) zonder en met bot-token. */
+    private val CHECK_MINUTES = listOf(30L)
+    private val CHECK_MINUTES_WITH_BOT = listOf(30L, 60L, 90L, 120L)
+    /** Discord-meldingen vanaf dit tijdstip worden bewaard voor de diagnose. */
+    private val CAPTURE_FROM: LocalTime = LocalTime.of(19, 30)
 
     private val NL = Locale.forLanguageTag("nl")
     private val DAY = DateTimeFormatter.ofPattern("EEEE d MMMM", NL)
@@ -116,16 +138,21 @@ object DiscordAlarmSync {
         store?.write(next)
     }
 
+    fun hasNotificationAccess(context: Context): Boolean =
+        NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
+
     // --- Planning ---------------------------------------------------------------------------------
 
-    private fun attemptTimes(day: LocalDate, now: ZonedDateTime): List<ZonedDateTime> =
-        ATTEMPT_MINUTES.map { ZonedDateTime.of(day, POST_TIME, now.zone).plusMinutes(it) }
+    private fun checkMinutes(ctx: Context): List<Long> =
+        if (ctx.appContainer.settings.current.discord.hasBot) CHECK_MINUTES_WITH_BOT else CHECK_MINUTES
 
-    /** Eerste geplande poging van de avond, bijv. "20:02". */
-    val firstAttemptText: String get() = TIME.format(POST_TIME.plusMinutes(ATTEMPT_MINUTES.first()))
-    val lastAttemptText: String get() = TIME.format(POST_TIME.plusMinutes(ATTEMPT_MINUTES.last()))
+    private fun checkTimes(ctx: Context, day: LocalDate, now: ZonedDateTime): List<ZonedDateTime> =
+        checkMinutes(ctx).map { ZonedDateTime.of(day, POST_TIME, now.zone).plusMinutes(it) }
 
-    /** Plan de eerstvolgende poging in (of annuleer alles als de koppeling uit staat). */
+    /** Tijd van de controle, bijv. "20:30". */
+    val checkTimeText: String get() = TIME.format(POST_TIME.plusMinutes(CHECK_MINUTES.first()))
+
+    /** Plan de eerstvolgende controle in (of annuleer alles als de functie uit staat). */
     fun scheduleNext(context: Context) {
         val ctx = context.applicationContext
         val cfg = ctx.appContainer.settings.current.discord
@@ -139,8 +166,8 @@ object DiscordAlarmSync {
         val now = ZonedDateTime.now()
         val today = now.toLocalDate()
         val doneToday = _status.value.doneForDay == today.toString()
-        val next = (if (doneToday) null else attemptTimes(today, now).firstOrNull { it.isAfter(now) })
-            ?: attemptTimes(today.plusDays(1), now).first()
+        val next = (if (doneToday) null else checkTimes(ctx, today, now).firstOrNull { it.isAfter(now) })
+            ?: checkTimes(ctx, today.plusDays(1), now).first()
         val at = next.toInstant().toEpochMilli()
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !am.canScheduleExactAlarms()) {
@@ -153,7 +180,7 @@ object DiscordAlarmSync {
             runCatching { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi) }
         }
         updateStatus { it.copy(nextAttemptAt = at) }
-        Log.i(TAG, "Volgende Discord-controle om $next")
+        Log.i(TAG, "Volgende controle om $next")
     }
 
     private fun attemptIntent(ctx: Context): PendingIntent = PendingIntent.getBroadcast(
@@ -162,62 +189,170 @@ object DiscordAlarmSync {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    /** Een geplande avondpoging: ophalen, melden en de volgende poging inplannen. */
+    /**
+     * De geplande controle (20:30, met bot-token ook later): is de wekker voor vanavond nog niet
+     * verwerkt, probeer dan de bot (als die er is) en meld anders duidelijk dat hij NIET is ingesteld.
+     */
     suspend fun runScheduledAttempt(context: Context) {
         val ctx = context.applicationContext
-        if (!ctx.appContainer.settings.current.discord.enabled) {
+        val cfg = ctx.appContainer.settings.current.discord
+        val today = LocalDate.now()
+        if (!cfg.enabled || _status.value.doneForDay == today.toString()) {
             scheduleNext(ctx)
             return
         }
-        val outcome = withTimeoutOrNull(75_000) { sync(ctx, automatic = true) }
-            ?: SyncOutcome.Failed("Ophalen duurde te lang (geen of slecht internet?)", retryable = true)
+        val outcome: SyncOutcome = if (cfg.hasBot) {
+            withTimeoutOrNull(75_000) { fetchViaBot(ctx, automatic = true) }
+                ?: SyncOutcome.Failed("Ophalen via de bot duurde te lang (geen of slecht internet?)", retryable = true)
+        } else {
+            SyncOutcome.Failed(diagnoseMissing(ctx), retryable = false)
+        }
         val now = ZonedDateTime.now()
-        val today = now.toLocalDate()
-        val later = attemptTimes(today, now).firstOrNull { it.isAfter(now.plusSeconds(30)) }
+        val later = checkTimes(ctx, today, now).firstOrNull { it.isAfter(now.plusSeconds(30)) }
         when {
-            outcome.ok -> {
-                updateStatus { it.copy(doneForDay = today.toString()) }
-                DiscordNotifications.showResult(ctx, outcome)
-            }
-            outcome is SyncOutcome.Failed && outcome.retryable && later != null -> {
+            outcome.ok -> finish(ctx, outcome, today)
+            outcome is SyncOutcome.Failed && outcome.retryable && later != null ->
                 DiscordNotifications.showRetrying(ctx, outcome.reason, TIME.format(later))
-            }
             else -> {
-                updateStatus { it.copy(doneForDay = today.toString()) }
-                DiscordNotifications.showResult(ctx, outcome)
+                // Geef de reden van de meldingenroute als die duidelijker is dan die van de bot.
+                val final = if (cfg.hasBot && outcome is SyncOutcome.Failed) {
+                    SyncOutcome.Failed("${diagnoseMissing(ctx)}\nVia de bot: ${outcome.reason}", retryable = false)
+                } else outcome
+                record(final)
+                finish(ctx, final, today)
             }
         }
         scheduleNext(ctx)
     }
 
-    // --- Ophalen en verwerken ---------------------------------------------------------------------
-
-    /**
-     * Haal het bericht op en zet de wekker. [automatic] = geplande avondpoging: dan telt alleen een
-     * bericht van vandaag. Handmatig ('Nu ophalen') vóór 20:00 mag het laatste bericht van de afgelopen 30 uur.
-     */
-    suspend fun sync(context: Context, automatic: Boolean): SyncOutcome = mutex.withLock {
-        val ctx = context.applicationContext
-        val outcome = try {
-            doSync(ctx, automatic)
-        } catch (e: DiscordException) {
-            SyncOutcome.Failed(e.message ?: "Ophalen mislukt", e.retryable)
-        } catch (e: Exception) {
-            Log.e(TAG, "Sync mislukt", e)
-            SyncOutcome.Failed("Onverwachte fout: ${e.message ?: e.javaClass.simpleName}", retryable = true)
+    /** Waarom er vanavond niets verwerkt is, zo concreet mogelijk. */
+    private fun diagnoseMissing(ctx: Context): String {
+        val today = LocalDate.now()
+        val tonight = _status.value.captures.filter { capturedOn(it) == today }
+        val lastFailure = _status.value.takeIf { !it.lastOk && it.lastRunAt > 0 && dayOf(it.lastRunAt) == today }
+        return when {
+            !hasNotificationAccess(ctx) ->
+                "TringTring mag je meldingen niet lezen. Zet 'Toegang tot meldingen' aan via Instellingen > Wekker uit Discord."
+            tonight.any { it.relevant } && lastFailure != null ->
+                "De Discord-melding kwam binnen, maar: ${lastFailure.lastText}"
+            tonight.isNotEmpty() ->
+                "Er kwamen wel Discord-meldingen binnen, maar niet het 'Treinreis Morgen'-bericht met de wekkertijden."
+            else ->
+                "Er is vanavond geen Discord-melding van het treinbericht binnengekomen. Controleer in Discord of " +
+                    "meldingen voor dit kanaal aan staan (Alle berichten)."
         }
+    }
+
+    private fun capturedOn(c: CapturedNotification): LocalDate = dayOf(c.at)
+    private fun dayOf(millis: Long): LocalDate =
+        Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate()
+
+    /** Afronden: status bijwerken en (één keer) de resultaatmelding tonen. */
+    private fun finish(ctx: Context, outcome: SyncOutcome, day: LocalDate) {
+        val key = "$day|${outcome.title}|${outcome.text}"
+        val already = _status.value.lastNotifiedKey == key
+        updateStatus { it.copy(doneForDay = day.toString(), lastNotifiedKey = key) }
+        if (!already) DiscordNotifications.showResult(ctx, outcome)
+        scheduleNext(ctx)
+    }
+
+    private fun record(outcome: SyncOutcome) {
         Log.i(TAG, "Resultaat: ${outcome.title} - ${outcome.text}")
         updateStatus {
             it.copy(lastRunAt = System.currentTimeMillis(), lastOk = outcome.ok, lastTitle = outcome.title, lastText = outcome.text)
         }
-        if (!automatic && outcome.ok) {
-            // Handmatig gelukt met het bericht van vanavond: de avondcontrole hoeft niet meer.
-            val now = ZonedDateTime.now()
-            if (!now.toLocalTime().isBefore(POST_TIME)) {
-                updateStatus { it.copy(doneForDay = now.toLocalDate().toString()) }
-                DiscordNotifications.cancel(ctx)
-                scheduleNext(ctx)
+    }
+
+    // --- Route 1: Discord-melding op de telefoon --------------------------------------------------
+
+    /** Aangeroepen door [DiscordNotificationListener] voor elke melding van de Discord-app. */
+    fun onDiscordNotification(context: Context, postTime: Long, text: String) {
+        val ctx = context.applicationContext
+        val cfg = ctx.appContainer.settings.current.discord
+        if (!cfg.enabled || text.isBlank()) return
+        val zone = ZoneId.systemDefault()
+        val message = DiscordMessage(
+            id = "melding-$postTime",
+            timestamp = OffsetDateTime.ofInstant(Instant.ofEpochMilli(postTime), zone),
+            authorName = "",
+            isBot = true,
+            content = text,
+            embeds = emptyList(),
+        )
+        val relevant = TrainMessageParser.isWakeUpList(message)
+        val local = Instant.ofEpochMilli(postTime).atZone(zone).toLocalTime()
+        if (relevant || !local.isBefore(CAPTURE_FROM)) {
+            val capture = CapturedNotification(postTime, text.take(1500), relevant)
+            updateStatus { s ->
+                val others = s.captures.filter { it.text != capture.text || capturedOn(it) != capturedOn(capture) }
+                s.copy(captures = (listOf(capture) + others).take(MAX_CAPTURES))
             }
+        }
+        if (!relevant) return
+        ctx.appContainer.scope.launch { processNotificationMessage(ctx, message) }
+    }
+
+    private suspend fun processNotificationMessage(ctx: Context, message: DiscordMessage) = mutex.withLock {
+        val outcome = try {
+            handle(ctx, message, requireToday = false)
+        } catch (e: Exception) {
+            Log.e(TAG, "Verwerken mislukt", e)
+            SyncOutcome.Failed("Onverwachte fout: ${e.message ?: e.javaClass.simpleName}", retryable = false)
+        }
+        val postedOn = message.timestamp.atZoneSameInstant(ZoneId.systemDefault()).toLocalDate()
+        // Een oude melding (van gisteren, nog in de meldingenbalk) die niets meer oplevert: negeren.
+        if (!outcome.ok && postedOn != LocalDate.now()) return@withLock
+        record(outcome)
+        if (outcome.ok) {
+            finish(ctx, outcome, postedOn)
+        } else {
+            // Wel het treinbericht, maar onbruikbaar: meteen duidelijk melden (een latere, betere
+            // versie van dezelfde melding vervangt dit alsnog door 'ingesteld').
+            val key = "$postedOn|${outcome.title}|${outcome.text}"
+            if (_status.value.lastNotifiedKey != key) {
+                updateStatus { it.copy(lastNotifiedKey = key) }
+                DiscordNotifications.showResult(ctx, outcome)
+            }
+        }
+    }
+
+    /** Verwerk de laatst ontvangen treinmelding opnieuw (bijv. na het wijzigen van de naam). */
+    suspend fun reprocessLastCapture(context: Context): SyncOutcome? {
+        val ctx = context.applicationContext
+        val capture = _status.value.captures.firstOrNull { it.relevant } ?: return null
+        val message = DiscordMessage(
+            id = "melding-${capture.at}",
+            timestamp = OffsetDateTime.ofInstant(Instant.ofEpochMilli(capture.at), ZoneId.systemDefault()),
+            authorName = "",
+            isBot = true,
+            content = capture.text,
+            embeds = emptyList(),
+        )
+        return mutex.withLock {
+            val outcome = runCatching { handle(ctx, message, requireToday = false) }
+                .getOrElse { SyncOutcome.Failed("Onverwachte fout: ${it.message}", retryable = false) }
+            record(outcome)
+            outcome
+        }
+    }
+
+    // --- Route 2 (optioneel): ophalen via een bot-token -------------------------------------------
+
+    /** Handmatig of gepland ophalen via de Discord-API. Alleen als er een bot-token is. */
+    suspend fun fetchViaBot(context: Context, automatic: Boolean): SyncOutcome = mutex.withLock {
+        val ctx = context.applicationContext
+        val outcome = try {
+            doFetchViaBot(ctx, automatic)
+        } catch (e: DiscordException) {
+            SyncOutcome.Failed("Via de bot: ${e.message ?: "ophalen mislukt"}", e.retryable)
+        } catch (e: Exception) {
+            Log.e(TAG, "Ophalen mislukt", e)
+            SyncOutcome.Failed("Onverwachte fout: ${e.message ?: e.javaClass.simpleName}", retryable = true)
+        }
+        record(outcome)
+        if (!automatic && outcome.ok) {
+            val now = ZonedDateTime.now()
+            if (!now.toLocalTime().isBefore(POST_TIME)) finish(ctx, outcome, now.toLocalDate())
         }
         outcome
     }
@@ -236,32 +371,35 @@ object DiscordAlarmSync {
         throw last ?: DiscordException("Ophalen mislukt", retryable = true)
     }
 
-    private suspend fun doSync(ctx: Context, automatic: Boolean): SyncOutcome {
+    private suspend fun doFetchViaBot(ctx: Context, automatic: Boolean): SyncOutcome {
         val cfg = ctx.appContainer.settings.current.discord
-        if (!cfg.isConfigured) {
-            return SyncOutcome.Failed("De Discord-koppeling is niet compleet: vul bot-token, kanaal-id en naam in.", retryable = false)
-        }
+        if (!cfg.hasBot) return SyncOutcome.Failed("Geen bot-token ingevuld.", retryable = false)
         val messages = fetchWithRetry(DiscordClient(cfg.botToken), cfg.channelId)
         val now = ZonedDateTime.now()
-        val zone = now.zone
-        val today = now.toLocalDate()
-
         val recent = messages.filter { it.timestamp.toInstant().isAfter(now.minusHours(30).toInstant()) }
-        val candidates = recent.filter(TrainMessageParser::isTrainMessage).sortedByDescending { it.timestamp }
-        if (candidates.isEmpty()) {
+        val message = recent.filter(TrainMessageParser::isTrainMessage).maxByOrNull { it.timestamp }
+        if (message == null) {
             if (recent.any { it.isBot && it.looksRedacted }) {
                 return SyncOutcome.Failed(
-                    "De berichten zijn leeg voor deze bot. Zet 'Message Content Intent' aan in het Discord Developer Portal (Bot > Privileged Gateway Intents).",
+                    "De berichten zijn leeg voor deze bot. Zet 'Message Content Intent' aan in het Discord Developer Portal.",
                     retryable = false,
                 )
             }
             return SyncOutcome.Failed("Er is (nog) geen 'Treinreis Morgen'-bericht van vandaag in het kanaal.", retryable = true)
         }
-
-        val message = candidates.first()
-        val postedOn = message.timestamp.atZoneSameInstant(zone).toLocalDate()
         // Na 20:00 telt alleen het bericht van vandaag (ook bij handmatig ophalen).
-        val requireToday = automatic || !now.toLocalTime().isBefore(POST_TIME)
+        return handle(ctx, message, requireToday = automatic || !now.toLocalTime().isBefore(POST_TIME))
+    }
+
+    // --- Verwerken --------------------------------------------------------------------------------
+
+    /** Lees het treinbericht en zet (of verwijder) de wekker. */
+    private fun handle(ctx: Context, message: DiscordMessage, requireToday: Boolean): SyncOutcome {
+        val cfg = ctx.appContainer.settings.current.discord
+        val now = ZonedDateTime.now()
+        val zone = now.zone
+        val today = now.toLocalDate()
+        val postedOn = message.timestamp.atZoneSameInstant(zone).toLocalDate()
         if (requireToday && postedOn != today) {
             return SyncOutcome.Failed(
                 "Het bericht van vandaag is er nog niet (het laatste is van ${dayText(postedOn)}).",
@@ -281,7 +419,7 @@ object DiscordAlarmSync {
             }
 
             is TrainAdvice.NoTimeFor -> SyncOutcome.Failed(
-                "In het bericht staat geen wekkertijd voor ${advice.person}.",
+                "In het bericht staat geen (leesbare) wekkertijd voor ${advice.person}.",
                 retryable = true,
             )
 

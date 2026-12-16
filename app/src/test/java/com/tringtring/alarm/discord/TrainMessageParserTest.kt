@@ -93,4 +93,29 @@ class TrainMessageParserTest {
         assertEquals(LocalDate.of(2026, 12, 17), advice.date)
         assertEquals(LocalTime.of(7, 45), advice.time)
     }
+
+    /** Zoals de tekst uit een Android-melding van Discord eruit kan zien (zonder opmaak). */
+    @Test
+    fun parsesNotificationText() {
+        val text = "Ns (#treinreis, Server)\nTreinreis Morgen\nL.28738_WC_2.2: Technisch Beheer & Monitoring., G5.33\n" +
+            "Wednesday 16 December om 11:45\nReisadvies:\n🚆 Trein: Intercity\n🕐 Vertrek: 10:47 van Apeldoorn\n" +
+            "⏰ Wekker Tijden:\n👤 Stijn: 09:00\n👤 Floris: 09:30"
+        val msg = DiscordMessage(
+            id = "n", timestamp = java.time.OffsetDateTime.parse("2026-12-15T20:00:03+01:00"),
+            authorName = "", isBot = true, content = text, embeds = emptyList(),
+        )
+        assertTrue(TrainMessageParser.isWakeUpList(msg))
+        val advice = TrainMessageParser.parse(msg, "Stijn", zone) as TrainAdvice.WakeUp
+        assertEquals(LocalTime.of(9, 0), advice.time)
+        assertEquals(LocalDate.of(2026, 12, 16), advice.date)
+    }
+
+    @Test
+    fun ordinaryChatIsNotTrainMessage() {
+        val msg = DiscordMessage(
+            id = "n", timestamp = java.time.OffsetDateTime.parse("2026-12-15T20:05:00+01:00"),
+            authorName = "", isBot = false, content = "Floris\nhoe laat gaat je wekker morgen? Stijn 08:00?", embeds = emptyList(),
+        )
+        assertTrue(!TrainMessageParser.isWakeUpList(msg))
+    }
 }

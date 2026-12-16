@@ -184,17 +184,21 @@ data class HomeAssistantConfig(
     val isConfigured: Boolean get() = baseUrl.isNotBlank() && token.isNotBlank()
 }
 
-/** Wekkertijd automatisch overnemen uit een Discord-bericht (de dagelijkse 'Treinreis Morgen'). */
+/**
+ * Wekkertijd automatisch overnemen uit het dagelijkse 'Treinreis Morgen'-bericht in Discord.
+ * Standaard leest TringTring de Discord-melding op de telefoon (toegang tot meldingen); een
+ * bot-token is optioneel en dient alleen als reserve.
+ */
 @Serializable
 data class DiscordSyncConfig(
     val enabled: Boolean = false,
-    /** Token van een Discord-bot die het kanaal mag lezen. */
-    val botToken: String = "",
-    val channelId: String = DEFAULT_CHANNEL_ID,
     /** Naam waarvan de wekkertijd wordt gebruikt, bijv. "Stijn: 09:00". */
     val personName: String = "Stijn",
+    /** Optioneel: token van een Discord-bot die het kanaal mag lezen (reserve als de melding niet komt). */
+    val botToken: String = "",
+    val channelId: String = DEFAULT_CHANNEL_ID,
 ) {
-    val isConfigured: Boolean get() = botToken.isNotBlank() && channelId.isNotBlank() && personName.isNotBlank()
+    val hasBot: Boolean get() = botToken.isNotBlank() && channelId.isNotBlank()
 
     companion object {
         const val DEFAULT_CHANNEL_ID = "1422249353455734896"

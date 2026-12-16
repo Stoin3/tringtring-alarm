@@ -112,6 +112,15 @@ object TrainMessageParser {
         return "treinreis" in t || "wekker" in t
     }
 
+    /**
+     * Strengere herkenning voor losse meldingen: alleen het treinbericht zelf (titel 'Treinreis' of
+     * het kopje 'Wekker Tijden'), niet elk chatbericht waarin 'wekker' voorkomt.
+     */
+    fun isWakeUpList(message: DiscordMessage): Boolean {
+        val t = message.plainText.lowercase()
+        return "treinreis" in t || Regex("wekker\\s*tijden").containsMatchIn(t)
+    }
+
     /** Is de les 'vakantie'? Dan wordt er geen wekker gezet. */
     fun isHoliday(message: DiscordMessage): Boolean = "vakantie" in message.plainText.lowercase()
 

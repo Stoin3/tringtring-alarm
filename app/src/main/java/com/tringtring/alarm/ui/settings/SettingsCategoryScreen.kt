@@ -211,7 +211,7 @@ private fun ColumnScope.CategoryContent(
         SettingsCategory.DISCORD -> {
             SectionHeader(
                 "Treinreis Morgen",
-                subtitle = "Je Discord-bot stuurt elke avond om 20:00 de wekkertijden. TringTring leest dat bericht en zet je wekker.",
+                subtitle = "De bot stuurt elke avond om 20:00 de wekkertijden in Discord. TringTring leest die melding op je telefoon en zet je wekker.",
             )
             DiscordSettingsCard(
                 config = settings.discord,

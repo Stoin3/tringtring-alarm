@@ -300,8 +300,9 @@ private fun categorySummary(
 
         SettingsCategory.DISCORD -> when {
             !s.discord.enabled -> Summary("Uit")
-            !s.discord.isConfigured -> Summary("Aan, maar bot-token ontbreekt", attention = true)
-            else -> Summary("Aan · elke avond na 20:00 de tijd van ${s.discord.personName}")
+            permissions[AppPermission.NOTIFICATION_ACCESS] != true && !s.discord.hasBot ->
+                Summary("Aan, maar toegang tot meldingen ontbreekt", attention = true)
+            else -> Summary("Aan · elke avond de tijd van ${s.discord.personName}")
         }
 
         SettingsCategory.WEATHER -> {

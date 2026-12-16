@@ -262,6 +262,7 @@ object SettingsIndex {
         AppPermission.USAGE_ACCESS -> listOf("gebruikstoegang", "slaap", "slaapmeting", "gebruik", "usage")
         AppPermission.CALENDAR -> listOf("agenda", "kalender", "afspraken", "calendar")
         AppPermission.LOCATION -> listOf("locatie", "gps", "plaats", "weer", "location")
+        AppPermission.NOTIFICATION_ACCESS -> listOf("meldingen lezen", "toegang tot meldingen", "discord", "notification listener", "trein")
     }
 
     /**
