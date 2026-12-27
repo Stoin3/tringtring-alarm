@@ -26,6 +26,8 @@ class AlarmReceiver : BroadcastReceiver() {
         const val ACTION_DISMISS = "com.tringtring.alarm.action.DISMISS"
         /** Notificatie-actie 'Ik ben wakker'. */
         const val ACTION_WAKE_CONFIRM = "com.tringtring.alarm.action.WAKE_CONFIRM"
+        /** 5 minuten na de wekker: toon de ochtendreminders. */
+        const val ACTION_MORNING_REMINDER = "com.tringtring.alarm.action.MORNING_REMINDER"
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -56,6 +58,7 @@ class AlarmReceiver : BroadcastReceiver() {
                 }
             }
             ACTION_WAKE_CONFIRM -> AlarmController.wakeCheckConfirmed(ctx)
+            ACTION_MORNING_REMINDER -> Reminders.onMorningDue(ctx)
         }
     }
 
@@ -72,6 +75,8 @@ class AlarmReceiver : BroadcastReceiver() {
         Notifications.cancelSnoozed(ctx, alarmId)
 
         AlarmService.startRinging(ctx, alarmId, snoozeCount = 0, wakeCheckRetry = false, firstRing = true)
+        runCatching { Reminders.onAlarmFired(ctx) }
+            .onFailure { Log.e(TAG, "Ochtendreminder plannen mislukt", it) }
 
         if (!alarm.isRepeating) repo.setEnabled(alarmId, false)
         AlarmScheduler.syncAll(ctx, repo.alarms.value)

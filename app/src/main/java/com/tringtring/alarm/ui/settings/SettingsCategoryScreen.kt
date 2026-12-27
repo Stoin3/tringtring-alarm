@@ -58,6 +58,8 @@ import com.tringtring.alarm.BuildConfig
 import com.tringtring.alarm.R
 import com.tringtring.alarm.appContainer
 import com.tringtring.alarm.data.GlobalSettings
+import com.tringtring.alarm.data.ReminderKind
+import com.tringtring.alarm.data.ReminderSettings
 import com.tringtring.alarm.data.SettingsRepository
 import com.tringtring.alarm.discord.DiscordSettingsCard
 import com.tringtring.alarm.ha.HomeAssistantSettingsCard
@@ -206,6 +208,24 @@ private fun ColumnScope.CategoryContent(
                 subtitle = "Welke lampen aangaan, hoe fel en hoe snel. Per wekker aan te passen.",
             )
             DefaultsEditor(settings, repo, focusField, setOf(ProfileField.LIGHTS), expanded = setOf(ProfileField.LIGHTS))
+        }
+
+        SettingsCategory.REMINDERS -> {
+            val update = { f: (ReminderSettings) -> ReminderSettings -> repo.update { it.copy(reminders = f(it.reminders)) } }
+            SectionHeader("Avond", subtitle = "Komt binnen zodra je tussen 18:00 en 04:00 een wekker aanzet of opslaat.")
+            ReminderListCard(
+                ReminderKind.EVENING, settings.reminders, update,
+                Modifier.settingAnchor(SettingKeys.EVENING_REMINDERS),
+            )
+            SectionHeader(
+                "Ochtend",
+                subtitle = "Komt binnen ${ReminderSettings.MORNING_DELAY_MINUTES} minuten nadat je wekker is afgegaan, ook als je snoozet.",
+            )
+            ReminderListCard(
+                ReminderKind.MORNING, settings.reminders, update,
+                Modifier.settingAnchor(SettingKeys.MORNING_REMINDERS),
+            )
+            Hint("Tik op een reminder om de tekst te wijzigen of hem te verwijderen.")
         }
 
         SettingsCategory.DISCORD -> {

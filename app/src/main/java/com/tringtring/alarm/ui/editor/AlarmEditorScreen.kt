@@ -69,6 +69,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tringtring.alarm.alarm.Reminders
 import com.tringtring.alarm.appContainer
 import com.tringtring.alarm.data.Alarm
 import com.tringtring.alarm.data.AlarmOverrides
@@ -150,7 +151,10 @@ fun AlarmEditorScreen(alarmId: String?, onClose: () -> Unit) {
     }
 
     fun doSave(alarm: Alarm, after: AfterSave) {
+        // Nieuw, weer aangezet of gewijzigd; niet als je zonder wijziging nog eens op Opslaan tikt.
+        val switchedOn = alarm != saved
         val result = repo.save(alarm)
+        if (switchedOn) Reminders.onAlarmSwitchedOn(context)
         saved = result.saved
         draft = result.saved
         if (result.overwritten.isNotEmpty()) {

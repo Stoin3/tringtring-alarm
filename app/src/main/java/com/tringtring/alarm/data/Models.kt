@@ -228,6 +228,7 @@ data class GlobalSettings(
     /** Vaste locatie voor het weer. null = apparaatlocatie gebruiken. */
     val weatherLocation: WeatherLocation? = null,
     val sleep: SleepSettings = SleepSettings(),
+    val reminders: ReminderSettings = ReminderSettings(),
     val onboardingDone: Boolean = false,
     /** Gekozen app-thema (id uit ui/theme/AppThemes). */
     val themeId: String = "nacht",

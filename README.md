@@ -15,6 +15,8 @@ Android-wekker (Kotlin + Jetpack Compose, Android 9+).
 - Schermvullend wekkerscherm met eigen afbeelding of een van 8 ingebouwde SVG-achtergronden (`design/backgrounds`)
   en zelf te kiezen info: tijd, datum, weer (Open-Meteo), agenda, horoscoop (offline, op basis van geboortedatum), slaap.
 - Home Assistant: gekozen lampen faden na een instelbare vertraging langzaam op tot de ingestelde felheid.
+- Reminders: eigen avondreminders (melding zodra je tussen 18:00 en 04:00 een wekker aanzet of opslaat) en
+  ochtendreminders (melding 5 minuten nadat een wekker is afgegaan), elk aan/uit te zetten in Instellingen > Reminders.
 - Wekker uit Discord: zodra de Discord-melding "Treinreis Morgen" (20:00) op de telefoon binnenkomt, leest de app
   die melding (Toegang tot meldingen, alleen Discord) en zet een eenmalige wekker op de tijd van de gekozen naam
   (standaard Stijn). Staat er "vakantie" als les, dan komt er geen wekker. Om 20:30 volgt een controle: niet gelukt

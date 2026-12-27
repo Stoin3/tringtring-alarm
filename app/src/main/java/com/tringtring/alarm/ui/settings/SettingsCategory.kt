@@ -52,6 +52,7 @@ enum class SettingsCategory(
     WAKE_CHECK("wakeupcheck", "Wake-up check", CategoryGroup.ALARMS, CategoryTint.TERTIARY),
     ALARM_SCREEN("wekkerscherm", "Wekkerscherm", CategoryGroup.ALARMS, CategoryTint.SECONDARY),
     LIGHTS("lampen", "Lampen & Home Assistant", CategoryGroup.ALARMS, CategoryTint.PRIMARY),
+    REMINDERS("reminders", "Reminders", CategoryGroup.ALARMS, CategoryTint.SECONDARY),
     DISCORD("discord", "Wekker uit Discord", CategoryGroup.ALARMS, CategoryTint.TERTIARY),
     WEATHER("weer", "Weer & horoscoop", CategoryGroup.PERSONAL, CategoryTint.TERTIARY),
     SLEEP("slaap", "Slaap", CategoryGroup.PERSONAL, CategoryTint.SECONDARY),
@@ -182,6 +183,15 @@ private fun DrawScope.drawCategoryGlyph(category: SettingsCategory, u: Float, ti
             drawLine(tint, p(u, 9.8f, 19.4f), p(u, 14.2f, 19.4f), 1.8f * u, StrokeCap.Round)
             drawLine(tint, p(u, 10.8f, 21.8f), p(u, 13.2f, 21.8f), 1.6f * u, StrokeCap.Round)
             drawLine(Color.Black, p(u, 10.4f, 15.4f), p(u, 13.6f, 15.4f), 1.1f * u, StrokeCap.Round, blendMode = BlendMode.Clear)
+        }
+
+        SettingsCategory.REMINDERS -> {
+            // briefje met afvinklijst
+            drawRoundRect(tint, p(u, 4f, 2.5f), Size(16f * u, 19f * u), CornerRadius(3.2f * u))
+            for (y in listOf(7.5f, 12f, 16.5f)) {
+                drawCircle(Color.Black, 1.2f * u, p(u, 8f, y), blendMode = BlendMode.Clear)
+                drawLine(Color.Black, p(u, 11.2f, y), p(u, 16.4f, y), 1.6f * u, StrokeCap.Round, blendMode = BlendMode.Clear)
+            }
         }
 
         SettingsCategory.DISCORD -> {

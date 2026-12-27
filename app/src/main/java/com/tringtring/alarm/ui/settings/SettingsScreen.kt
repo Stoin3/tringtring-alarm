@@ -62,6 +62,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tringtring.alarm.BuildConfig
 import com.tringtring.alarm.appContainer
 import com.tringtring.alarm.data.GlobalSettings
+import com.tringtring.alarm.data.ReminderKind
 import com.tringtring.alarm.ui.components.backgroundSummary
 import com.tringtring.alarm.ui.components.formatMaxSnoozes
 import com.tringtring.alarm.ui.components.formatSeconds
@@ -297,6 +298,16 @@ private fun categorySummary(
                 "Gekoppeld · lampen: " + lightsSummary(d.lights).replaceFirstChar { it.lowercase() }
             },
         )
+
+        SettingsCategory.REMINDERS -> {
+            val evening = s.reminders.active(ReminderKind.EVENING).size
+            val morning = s.reminders.active(ReminderKind.MORNING).size
+            when {
+                evening + morning == 0 -> Summary("Uit")
+                permissions[AppPermission.NOTIFICATIONS] != true -> Summary("Aan, maar meldingen zijn niet toegestaan", attention = true)
+                else -> Summary("Avond: $evening aan · ochtend: $morning aan")
+            }
+        }
 
         SettingsCategory.DISCORD -> when {
             !s.discord.enabled -> Summary("Uit")

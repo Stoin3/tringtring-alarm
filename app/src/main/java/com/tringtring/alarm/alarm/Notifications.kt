@@ -13,6 +13,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.tringtring.alarm.R
 import com.tringtring.alarm.data.Alarm
+import com.tringtring.alarm.data.Reminder
+import com.tringtring.alarm.data.ReminderKind
 import com.tringtring.alarm.ui.MainActivity
 import com.tringtring.alarm.ui.ringing.AlarmRingingActivity
 import com.tringtring.alarm.ui.ringing.WakeCheckActivity
@@ -41,12 +43,17 @@ object Notifications {
     /** Voor de lampen-fade van Home Assistant (laag). */
     const val CHANNEL_LIGHTS = "lights"
 
+    /** Ochtend- en avondreminders (hoog, met het gewone meldingsgeluid). */
+    const val CHANNEL_REMINDERS = "reminders"
+
     /** Notificatie-id van de afgaande wekker (foreground service). */
     const val ID_RINGING = 4101
     /** Gesnoozed (tag = wekker-id). */
     const val ID_SNOOZED = 4102
     const val ID_WAKE_CHECK = 4103
     const val ID_AUTO_STOPPED = 4104
+    /** Reminder (tag = reminder-id). */
+    const val ID_REMINDER = 4105
 
     /** Klein notificatie-icoon, ook bruikbaar voor andere modules. */
     val SMALL_ICON: Int get() = R.drawable.alarm_ic_notification
@@ -99,8 +106,13 @@ object Notifications {
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             setShowBadge(false)
         }
+        val reminders = NotificationChannel(
+            CHANNEL_REMINDERS, "Reminders", NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = "Je eigen ochtend- en avondreminders"
+        }
         runCatching { nm.deleteNotificationChannel(OLD_CHANNEL_WAKE_CHECK) }
-        nm.createNotificationChannels(listOf(alarm, wakeCheck, ongoing, status, lights))
+        nm.createNotificationChannels(listOf(alarm, wakeCheck, ongoing, status, lights, reminders))
     }
 
     // --- Afgaande wekker ---
@@ -235,6 +247,28 @@ object Notifications {
             .setContentIntent(open)
             .build()
         post(context, alarm.id, ID_AUTO_STOPPED, n)
+    }
+
+    // --- Reminders ---
+
+    internal fun showReminder(context: Context, kind: ReminderKind, reminder: Reminder) {
+        val open = PendingIntent.getActivity(
+            context, AlarmScheduler.requestCode(reminder.id, 15),
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val n = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
+            .setSmallIcon(SMALL_ICON)
+            .setContentTitle(kind.title)
+            .setContentText(reminder.text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(reminder.text))
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setAutoCancel(true)
+            .setContentIntent(open)
+            .build()
+        post(context, reminder.id, ID_REMINDER, n)
     }
 
     // --- Hulpfuncties ---

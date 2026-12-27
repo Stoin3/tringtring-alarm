@@ -70,6 +70,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tringtring.alarm.R
+import com.tringtring.alarm.alarm.Reminders
 import com.tringtring.alarm.appContainer
 import com.tringtring.alarm.data.Alarm
 import com.tringtring.alarm.data.AlarmTime
@@ -184,6 +185,7 @@ fun HomeScreen(
                         onToggle = { on ->
                             repo.setEnabled(alarm.id, on)
                             if (on) {
+                                Reminders.onAlarmSwitchedOn(context)
                                 val next = AlarmTime.nextTrigger(alarm)
                                 messenger.show("Wekker gaat af ${AlarmTime.untilText(next)}")
                             }

@@ -26,6 +26,7 @@ internal object EngineState {
     private const val KEY_WC_ACTIVE_ID = "wc_active_id"
     private const val KEY_WC_ACTIVE_SHOWN = "wc_active_shown"
     private const val KEY_WC_ACTIVE_DEADLINE = "wc_active_deadline"
+    private const val KEY_MORNING_REMINDER_AT = "morning_reminder_at"
     private const val KEY_SAVED_ALARM_VOLUME = "saved_alarm_volume"
 
     private fun prefs(context: Context): SharedPreferences =
@@ -88,6 +89,19 @@ internal object EngineState {
         else e.putString(KEY_WC_ACTIVE_ID, value.alarmId)
             .putLong(KEY_WC_ACTIVE_SHOWN, value.shownAtMillis)
             .putLong(KEY_WC_ACTIVE_DEADLINE, value.deadlineMillis)
+        e.commit()
+    }
+
+    // --- Ingeplande ochtendreminder ---
+
+    fun morningReminderAt(context: Context): Long? {
+        val p = prefs(context)
+        return if (p.contains(KEY_MORNING_REMINDER_AT)) p.getLong(KEY_MORNING_REMINDER_AT, 0L) else null
+    }
+
+    fun setMorningReminderAt(context: Context, value: Long?) {
+        val e = prefs(context).edit()
+        if (value == null) e.remove(KEY_MORNING_REMINDER_AT) else e.putLong(KEY_MORNING_REMINDER_AT, value)
         e.commit()
     }
 

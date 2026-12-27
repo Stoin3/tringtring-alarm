@@ -11,6 +11,8 @@ object SettingKeys {
     fun permission(p: AppPermission) = "perm_${p.name.lowercase(Locale.ROOT)}"
 
     const val HOME_ASSISTANT = "home_assistant"
+    const val MORNING_REMINDERS = "morning_reminders"
+    const val EVENING_REMINDERS = "evening_reminders"
     const val DISCORD = "discord_sync"
     const val WEATHER = "weather_location"
     const val BIRTH_DATE = "birth_date"
@@ -159,7 +161,23 @@ object SettingsIndex {
             ),
         )
 
-        // Weer & horoscoop
+        // Reminders
+        val reminderWords = listOf("reminder", "reminders", "herinnering", "herinneren", "bericht", "melding", "onthouden", "vergeten", "notitie")
+        add(
+            SettingEntry(
+                SettingKeys.EVENING_REMINDERS, "Avondreminders", SettingsCategory.REMINDERS,
+                "Bericht zodra je 's avonds een wekker aanzet",
+                reminderWords + listOf("avond", "naar bed", "slapen gaan"),
+            ),
+        )
+        add(
+            SettingEntry(
+                SettingKeys.MORNING_REMINDERS, "Ochtendreminders", SettingsCategory.REMINDERS,
+                "Bericht 5 minuten nadat je wekker is afgegaan",
+                reminderWords + listOf("ochtend", "opstaan", "medicijnen"),
+            ),
+        )
+
         // Wekker uit Discord
         add(
             SettingEntry(
@@ -172,6 +190,7 @@ object SettingsIndex {
             ),
         )
 
+        // Weer & horoscoop
         add(
             SettingEntry(
                 SettingKeys.WEATHER, "Weerlocatie", SettingsCategory.WEATHER,

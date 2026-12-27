@@ -143,6 +143,7 @@ object AlarmScheduler {
 
     /** Herplan bewaarde snoozes/checks; verlopen exemplaren gaan over een paar seconden alsnog af. */
     internal fun reschedulePending(ctx: Context, alarms: List<Alarm>) {
+        Reminders.reschedule(ctx)
         val now = System.currentTimeMillis()
         fun due(at: Long) = maxOf(at, now + OVERDUE_DELAY_MILLIS)
         for (s in EngineState.snoozes(ctx)) {
