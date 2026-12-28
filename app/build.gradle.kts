@@ -15,6 +15,10 @@ android {
         targetSdk = 35
         versionCode = 6
         versionName = "1.0.5"
+        // -PnaastOud: eigen app-id, zodat de app naast een installatie met een andere handtekening past.
+        val sideBySide = project.hasProperty("naastOud")
+        if (sideBySide) applicationIdSuffix = ".nieuw"
+        manifestPlaceholders["appLabel"] = if (sideBySide) "TringTring nieuw" else "@string/app_name"
     }
 
     signingConfigs {
