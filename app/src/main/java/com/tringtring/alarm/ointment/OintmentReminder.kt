@@ -72,7 +72,7 @@ object OintmentReminder {
         val day = OintmentPlan.dayFor(s, OintmentPlan.today(LocalDateTime.now())) ?: return
         if (OintmentPlan.isDone(s, day.date)) return
         val text = buildString {
-            append(if (day.phaseStart) "Vanaf vandaag: ${s.dermovateDaysPerWeek}x per week Dermovate" else OintmentPlan.phaseText(s, day))
+            append(if (day.phaseStart) "Vanaf vandaag: maximaal ${s.dermovateDaysPerWeek}x per week Dermovate" else OintmentPlan.phaseText(s, day))
             if (day.reviewDue) append(". Je schema loopt al 4 weken of langer: overleg met je arts of apotheek.")
         }
         val n = NotificationCompat.Builder(ctx, Notifications.CHANNEL_OINTMENT)

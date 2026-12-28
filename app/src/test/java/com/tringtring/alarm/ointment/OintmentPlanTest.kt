@@ -17,19 +17,19 @@ class OintmentPlanTest {
     private fun pattern(s: OintmentSettings, from: Long, days: Int) =
         (0 until days).joinToString("") { OintmentPlan.dayFor(s, start.plusDays(from + it))!!.ointment.name.take(1) }
 
-    @Test fun `eerst om de dag, daarna vier keer per week`() {
+    @Test fun `blijft altijd afwisselen`() {
         assertEquals("TDTDTDTDTDTDTD", pattern(base, 0, 14))
-        assertEquals("TDTDTDD", pattern(base, 14, 7))
-        assertEquals("TDTDTDD", pattern(base, 21, 7))
-        assertEquals("DTDTDTD", pattern(base.copy(startWithDermovate = true), 14, 7))
+        assertEquals("TDTDTDTDTDTDTD", pattern(base, 14, 14))
+        assertEquals("DTDTDTDTDTDTDT", pattern(base.copy(startWithDermovate = true), 14, 14))
     }
 
-    @Test fun `elke week precies het ingestelde aantal, zonder dubbele dag bij de overgang`() {
+    @Test fun `nooit boven het maximum en nooit twee dagen achter elkaar Dermovate`() {
         for (n in 1..4) for (weeks in 0..5) for (first in listOf(true, false)) {
             val s = base.copy(dermovateDaysPerWeek = n, alternateWeeks = weeks, startWithDermovate = first)
             val from = weeks * 7L
-            for (w in 0L..3L) assertEquals(n, pattern(s, from + w * 7, 7).count { it == 'D' })
-            if (weeks > 0) assertFalse(pattern(s, from - 1, 2) == "DD")
+            assertFalse("DD" in pattern(s, 0, 120))
+            // Elke willekeurige periode van 7 dagen, niet alleen kalenderweken.
+            for (d in 0L..60L) assertTrue(pattern(s, from + d, 7).count { it == 'D' } <= n)
         }
     }
 

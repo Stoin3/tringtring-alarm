@@ -133,13 +133,14 @@ fun OintmentSettingsContent(
     }
 
     if (day != null) {
+        val canSwap = !day.tapering || OintmentPlan.alternatesForever(settings)
         SectionHeader("Schema", subtitle = "Pas dit aan als je arts of apotheek iets anders zegt.")
         SettingsCard {
             SettingRow(
                 "Vandaag: ${day.ointment.label}",
-                subtitle = if (day.tapering) OintmentPlan.phaseText(settings, day) else "Klopt dit niet? Tik om te wisselen.",
+                subtitle = if (!canSwap) OintmentPlan.phaseText(settings, day) else "Klopt dit niet? Tik om te wisselen.",
                 icon = Icons.Rounded.SwapHoriz,
-                modifier = if (day.tapering) {
+                modifier = if (!canSwap) {
                     Modifier
                 } else {
                     Modifier.clickable { onChange { it.copy(startWithDermovate = !it.startWithDermovate) } }
@@ -147,16 +148,16 @@ fun OintmentSettingsContent(
             )
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 ExactNumberRow(
-                    "Om de dag wisselen", settings.alternateWeeks, min = 0, max = 26, unit = " weken",
+                    "Eerste periode", settings.alternateWeeks, min = 0, max = 26, unit = " weken",
                     onChange = { n -> onChange { it.copy(alternateWeeks = n) } },
                 )
                 ExactNumberRow(
-                    "Daarna Dermovate per week", settings.dermovateDaysPerWeek, min = 1, max = 4, unit = "x",
+                    "Daarna maximaal Dermovate per week", settings.dermovateDaysPerWeek, min = 1, max = 4, unit = "x",
                     onChange = { n -> onChange { it.copy(dermovateDaysPerWeek = n) } },
                 )
                 OintmentPlan.taperStart(settings)?.let { start ->
                     Text(
-                        "${settings.dermovateDaysPerWeek}x per week Dermovate " +
+                        "De zalven wisselen elkaar altijd af. Maximaal ${settings.dermovateDaysPerWeek}x per week Dermovate " +
                             (if (start > today) "begint op ${start.format(dateFormat)}" else "sinds ${start.format(dateFormat)}") +
                             ". Op de andere dagen Tacrolimus.",
                         style = MaterialTheme.typography.bodySmall,
@@ -183,7 +184,7 @@ fun OintmentSettingsContent(
             }
         }
         Text(
-            "De ${settings.alternateWeeks} weken wisselen zijn een instelling van de app, geen doktersadvies. " +
+            "De eerste periode van ${settings.alternateWeeks} weken is een instelling van de app, geen doktersadvies. " +
                 "Een gemiste avond wordt niet ingehaald. Na 4 weken herinnert de app je eraan om te overleggen.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
