@@ -61,6 +61,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tringtring.alarm.BuildConfig
 import com.tringtring.alarm.appContainer
+import com.tringtring.alarm.ointment.OintmentPlan
+import com.tringtring.alarm.ointment.ointmentSummary
 import com.tringtring.alarm.data.GlobalSettings
 import com.tringtring.alarm.ui.components.backgroundSummary
 import com.tringtring.alarm.ui.components.formatMaxSnoozes
@@ -73,6 +75,7 @@ import com.tringtring.alarm.ui.permissions.rememberPermissionStates
 import com.tringtring.alarm.ui.theme.AppThemes
 import com.tringtring.alarm.ui.theme.LocalTringPalette
 import java.time.LocalDate
+import java.time.LocalDateTime
 
 /**
  * Instellingen-overzicht: zoekbalk en categorieën. Een categorie of zoekresultaat opent een eigen
@@ -310,6 +313,8 @@ private fun categorySummary(
             (if (s.sleep.trackingEnabled) "Bijhouden aan" else "Bijhouden uit") +
                 " · Health Connect " + (if (s.sleep.syncHealthConnect) "aan" else "uit"),
         )
+
+        SettingsCategory.OINTMENT -> Summary(ointmentSummary(s.ointment, OintmentPlan.today(LocalDateTime.now())))
 
         SettingsCategory.APPEARANCE -> Summary("Thema: ${AppThemes.optionName(s.themeId)}")
 

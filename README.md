@@ -15,6 +15,8 @@ Android-wekker (Kotlin + Jetpack Compose, Android 9+).
 - Schermvullend wekkerscherm met eigen afbeelding of een van 8 ingebouwde SVG-achtergronden (`design/backgrounds`)
   en zelf te kiezen info: tijd, datum, weer (Open-Meteo), agenda, horoscoop (offline, op basis van geboortedatum), slaap.
 - Home Assistant: gekozen lampen faden na een instelbare vertraging langzaam op tot de ingestelde felheid.
+- Zalfreminder (Instellingen > Zalf, aan/uit): schema met Tacrolimus en Dermovate, melding zodra je 's avonds een wekker
+  zet of uiterlijk op een vaste tijd, kaart in de app en een startschermwidget.
 - Slaap-tab: laatste echte telefoongebruik en echt wakker worden (via Gebruikstoegang), grafiek en geschiedenis;
   synchronisatie naar Health Connect (Samsung Health leest Health Connect als je dat in Samsung Health aanzet).
 
@@ -34,4 +36,5 @@ Zonder `release/tringtring-release.keystore` wordt met de debug-sleutel ondertek
 - `ui/ringing/`, `info/` wekkerscherm, YouTube-speler, weer/agenda/horoscoop
 - `ui/` lijst, editor, instellingen, intro, thema, logo
 - `ha/` Home Assistant client en lamp-fade service
+- `ointment/` zalfschema, avondreminder, widget
 - `sleep/` slaapberekening, opslag, Health Connect, slaap-tab

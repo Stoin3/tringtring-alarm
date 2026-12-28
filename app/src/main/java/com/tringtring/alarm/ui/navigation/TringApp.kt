@@ -180,6 +180,7 @@ private fun MainNavigation() {
                 HomeScreen(
                     onOpenAlarm = { nav.navigate(Routes.alarm(it)) },
                     onNewAlarm = { nav.navigate(Routes.NEW_ALARM) },
+                    onOpenOintment = { nav.navigate(Routes.settingsCategory(SettingsCategory.OINTMENT.id)) },
                     onOpenSettings = { nav.navigate(Routes.settingsCategory(SettingsCategory.PERMISSIONS.id)) },
                 )
             }

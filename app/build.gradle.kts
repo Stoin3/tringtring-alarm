@@ -13,8 +13,8 @@ android {
         applicationId = "com.tringtring.alarm"
         minSdk = 28
         targetSdk = 35
-        versionCode = 5
-        versionName = "1.0.4"
+        versionCode = 6
+        versionName = "1.0.5"
     }
 
     signingConfigs {
@@ -81,4 +81,6 @@ dependencies {
     implementation("io.coil-kt.coil3:coil-compose:3.2.0")
 
     implementation("androidx.health.connect:connect-client:1.1.0")
+
+    testImplementation("junit:junit:4.13.2")
 }

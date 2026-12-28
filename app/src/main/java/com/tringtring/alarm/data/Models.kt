@@ -184,6 +184,22 @@ data class SleepSettings(
     val minRealUsageSeconds: Int = 90,
 )
 
+/** Smeerschema met avondreminder, zie ointment/OintmentPlan. */
+@Serializable
+data class OintmentSettings(
+    val enabled: Boolean = false,
+    /** Eerste dag van het schema (ISO). Wordt gezet bij de eerste keer aanzetten. */
+    val startDate: String? = null,
+    val startWithDermovate: Boolean = false,
+    /** Hoe lang om de dag gewisseld wordt voordat het afbouwen begint. */
+    val alternateWeeks: Int = 2,
+    val dermovateDaysPerWeek: Int = 4,
+    /** Tijd van de vaste avondreminder, in minuten na middernacht. */
+    val reminderMinutes: Int = 22 * 60,
+    /** Laatste dag (ISO) die als gesmeerd is afgevinkt. */
+    val lastDoneDate: String? = null,
+)
+
 @Serializable
 data class GlobalSettings(
     val defaults: AlarmProfile = AlarmProfile(),
@@ -193,6 +209,7 @@ data class GlobalSettings(
     /** Vaste locatie voor het weer. null = apparaatlocatie gebruiken. */
     val weatherLocation: WeatherLocation? = null,
     val sleep: SleepSettings = SleepSettings(),
+    val ointment: OintmentSettings = OintmentSettings(),
     val onboardingDone: Boolean = false,
     /** Gekozen app-thema (id uit ui/theme/AppThemes). */
     val themeId: String = "nacht",

@@ -16,6 +16,7 @@ object SettingKeys {
     const val SLEEP_TRACKING = "sleep_tracking"
     const val SLEEP_MIN_USAGE = "sleep_min_usage"
     const val HEALTH_CONNECT = "health_connect"
+    const val OINTMENT = "ointment"
     const val THEME = "theme"
     const val VERSION = "version"
     const val INTRO = "intro"
@@ -194,6 +195,15 @@ object SettingsIndex {
                 SettingKeys.HEALTH_CONNECT, "Synchroniseren met Health Connect", SettingsCategory.SLEEP,
                 "Slaap opslaan in Health Connect en Samsung Health",
                 listOf("health", "health connect", "samsung", "samsung health", "google fit", "gezondheid", "sync", "synchroniseren", "delen"),
+            ),
+        )
+
+        // Zalf
+        add(
+            SettingEntry(
+                SettingKeys.OINTMENT, "Zalfreminder", SettingsCategory.OINTMENT,
+                "Elke avond zien welke zalf je moet smeren",
+                listOf("zalf", "smeren", "creme", "dermovate", "tacrolimus", "medicijn", "herinnering", "afbouwen", "huid", "eczeem"),
             ),
         )
 

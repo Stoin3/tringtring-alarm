@@ -60,6 +60,7 @@ import com.tringtring.alarm.appContainer
 import com.tringtring.alarm.data.GlobalSettings
 import com.tringtring.alarm.data.SettingsRepository
 import com.tringtring.alarm.ha.HomeAssistantSettingsCard
+import com.tringtring.alarm.ointment.OintmentSettingsContent
 import com.tringtring.alarm.ui.components.AlarmProfileEditor
 import com.tringtring.alarm.ui.components.ExactDurationRow
 import com.tringtring.alarm.ui.components.ProfileField
@@ -228,6 +229,12 @@ private fun ColumnScope.CategoryContent(
         }
 
         SettingsCategory.SLEEP -> SleepSettings(settings, repo)
+
+        SettingsCategory.OINTMENT -> OintmentSettingsContent(
+            settings.ointment,
+            onChange = { change -> repo.update { it.copy(ointment = change(it.ointment)) } },
+            anchor = Modifier.settingAnchor(SettingKeys.OINTMENT),
+        )
 
         SettingsCategory.APPEARANCE -> {
             SectionHeader("Thema", subtitle = "Wijzigt meteen. Het wekkerscherm zelf blijft donker.")

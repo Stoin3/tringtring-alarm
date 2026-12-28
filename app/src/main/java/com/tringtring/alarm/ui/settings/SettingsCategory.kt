@@ -54,6 +54,7 @@ enum class SettingsCategory(
     LIGHTS("lampen", "Lampen & Home Assistant", CategoryGroup.ALARMS, CategoryTint.PRIMARY),
     WEATHER("weer", "Weer & horoscoop", CategoryGroup.PERSONAL, CategoryTint.TERTIARY),
     SLEEP("slaap", "Slaap", CategoryGroup.PERSONAL, CategoryTint.SECONDARY),
+    OINTMENT("zalf", "Zalf", CategoryGroup.PERSONAL, CategoryTint.TERTIARY),
     APPEARANCE("uiterlijk", "Uiterlijk", CategoryGroup.PERSONAL, CategoryTint.PRIMARY),
     PERMISSIONS("machtigingen", "Machtigingen", CategoryGroup.APP, CategoryTint.TERTIARY),
     ABOUT("over", "Over", CategoryGroup.APP, CategoryTint.SECONDARY);
@@ -211,6 +212,19 @@ private fun DrawScope.drawCategoryGlyph(category: SettingsCategory, u: Float, ti
             drawPath(Path().apply { op(moon, bite, PathOperation.Difference) }, tint)
             drawCircle(soft, 1.3f * u, p(u, 19.5f, 15.5f))
             drawCircle(soft, 0.9f * u, p(u, 16.5f, 20f))
+        }
+
+        SettingsCategory.OINTMENT -> {
+            // tube zalf
+            val tube = Path().apply {
+                moveTo(5f * u, 4.4f * u); lineTo(19f * u, 4.4f * u); lineTo(15.6f * u, 17f * u); lineTo(8.4f * u, 17f * u)
+                close()
+            }
+            drawPath(tube, tint)
+            drawLine(tint, p(u, 4.4f, 3f), p(u, 19.6f, 3f), 2f * u, StrokeCap.Round)
+            drawRoundRect(soft, p(u, 9.2f, 18.2f), Size(5.6f * u, 3.6f * u), CornerRadius(1f * u))
+            drawLine(Color.Black, p(u, 12f, 7.6f), p(u, 12f, 13f), 1.7f * u, StrokeCap.Round, blendMode = BlendMode.Clear)
+            drawLine(Color.Black, p(u, 9.3f, 10.3f), p(u, 14.7f, 10.3f), 1.7f * u, StrokeCap.Round, blendMode = BlendMode.Clear)
         }
 
         SettingsCategory.APPEARANCE -> {

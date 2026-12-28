@@ -2,4 +2,6 @@
 <resources>
     <string name="app_name">TringTring</string>
     <string name="ui_logo_description">TringTring-logo</string>
+    <string name="ointment_widget_label">Zalf van vandaag</string>
+    <string name="ointment_widget_description">Welke zalf je vandaag moet smeren</string>
 </resources>

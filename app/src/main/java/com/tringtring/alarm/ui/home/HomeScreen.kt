@@ -73,6 +73,9 @@ import com.tringtring.alarm.R
 import com.tringtring.alarm.appContainer
 import com.tringtring.alarm.data.Alarm
 import com.tringtring.alarm.data.AlarmTime
+import com.tringtring.alarm.ointment.OintmentCard
+import com.tringtring.alarm.ointment.OintmentPlan
+import com.tringtring.alarm.ointment.OintmentReminder
 import com.tringtring.alarm.ui.art.EmptyAlarmsArt
 import com.tringtring.alarm.ui.components.Pill
 import com.tringtring.alarm.ui.components.relativeDayText
@@ -89,16 +92,20 @@ fun HomeScreen(
     onOpenAlarm: (String) -> Unit,
     onNewAlarm: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenOintment: () -> Unit,
 ) {
     val context = LocalContext.current
     val repo = context.appContainer.alarms
     val alarms by repo.alarms.collectAsStateWithLifecycle()
+    val globalSettings by context.appContainer.settings.settings.collectAsStateWithLifecycle()
     val messenger = LocalMessenger.current
     val now = rememberNow()
     var query by rememberSaveable { mutableStateOf("") }
     val filtered = remember(alarms, query) { AlarmSearch.filter(alarms, query) }
     val permissions = rememberPermissionStates()
     val missingEssential = permissions.filter { (p, ok) -> p.essential && !ok }.keys
+    val ointment = globalSettings.ointment
+    val ointmentDay = OintmentPlan.dayFor(ointment, OintmentPlan.today(now.toLocalDateTime()))
     val listState = rememberLazyListState()
     val fabExpanded by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
@@ -150,6 +157,16 @@ fun HomeScreen(
             modifier = Modifier.fillMaxSize(),
         ) {
             item(key = "header") { NextAlarmHeader(alarms, now) }
+
+            if (ointmentDay != null) {
+                item(key = "ointment") {
+                    OintmentCard(
+                        ointment, ointmentDay,
+                        onDone = { done -> OintmentReminder.setDone(context, ointmentDay.date, done) },
+                        onOpen = onOpenOintment,
+                    )
+                }
+            }
 
             if (missingEssential.isNotEmpty()) {
                 item(key = "perm") {

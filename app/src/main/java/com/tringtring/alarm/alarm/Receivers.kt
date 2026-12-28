@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.tringtring.alarm.appContainer
+import com.tringtring.alarm.ointment.OintmentReminder
 
 /** Ontvangt alle AlarmManager-alarmen en notificatie-acties van de wekker-engine. */
 class AlarmReceiver : BroadcastReceiver() {
@@ -96,8 +97,12 @@ class BootReceiver : BroadcastReceiver() {
             Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED,
             "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED",
-            -> runCatching { AlarmScheduler.rescheduleAll(context) }
-                .onFailure { Log.e("BootReceiver", "Herplannen mislukt", it) }
+            -> {
+                runCatching { AlarmScheduler.rescheduleAll(context) }
+                    .onFailure { Log.e("BootReceiver", "Herplannen mislukt", it) }
+                runCatching { OintmentReminder.sync(context) }
+                    .onFailure { Log.e("BootReceiver", "Zalfreminder herplannen mislukt", it) }
+            }
         }
     }
 }

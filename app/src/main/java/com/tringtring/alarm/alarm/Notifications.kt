@@ -40,6 +40,8 @@ object Notifications {
     const val CHANNEL_STATUS = "status"
     /** Voor de lampen-fade van Home Assistant (laag). */
     const val CHANNEL_LIGHTS = "lights"
+    /** Avondreminder voor de zalf (hoog, met gewoon meldingsgeluid). */
+    const val CHANNEL_OINTMENT = "ointment"
 
     /** Notificatie-id van de afgaande wekker (foreground service). */
     const val ID_RINGING = 4101
@@ -47,6 +49,7 @@ object Notifications {
     const val ID_SNOOZED = 4102
     const val ID_WAKE_CHECK = 4103
     const val ID_AUTO_STOPPED = 4104
+    const val ID_OINTMENT = 4105
 
     /** Klein notificatie-icoon, ook bruikbaar voor andere modules. */
     val SMALL_ICON: Int get() = R.drawable.alarm_ic_notification
@@ -99,8 +102,11 @@ object Notifications {
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             setShowBadge(false)
         }
+        val ointment = NotificationChannel(CHANNEL_OINTMENT, "Zalfreminder", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "Herinnert je 's avonds welke zalf je moet smeren"
+        }
         runCatching { nm.deleteNotificationChannel(OLD_CHANNEL_WAKE_CHECK) }
-        nm.createNotificationChannels(listOf(alarm, wakeCheck, ongoing, status, lights))
+        nm.createNotificationChannels(listOf(alarm, wakeCheck, ongoing, status, lights, ointment))
     }
 
     // --- Afgaande wekker ---

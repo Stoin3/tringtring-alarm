@@ -5,4 +5,8 @@
     <!-- Achtergrondlaag van het adaptieve app-icoon. -->
     <color name="tt_icon_background">#FF1E1B4B</color>
     <color name="ui_sunrise">#FFFFB067</color>
+    <!-- Zalfwidget: elke zalf een eigen kleur. -->
+    <color name="ointment_text">#FFEDE9FF</color>
+    <color name="ointment_dermovate">#FFFFB067</color>
+    <color name="ointment_tacrolimus">#FF9AD7FF</color>
 </resources>
